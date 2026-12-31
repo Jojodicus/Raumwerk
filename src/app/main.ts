@@ -5,8 +5,9 @@ import * as T from "three";
 import { view } from "../rendering/view";
 import { entities, type Entity } from "../rendering/entities";
 import { bounce } from "../rendering/bounce";
+import { lights } from "../rendering/lights";
 import { physics, step } from "../physics/world";
-import { apartment, roomAt } from "../rooms/assembly";
+import { apartment, away, floors, roomAt } from "../rooms/assembly";
 import { project } from "#project";
 import { transform } from "../core/model";
 import { audit, describe } from "../core/audit";
@@ -16,13 +17,18 @@ import { input } from "./input";
 document.title = "Raumwerk · " + project.title;
 el("badge").textContent = project.badge;
 const canvas = document.querySelector("canvas")!,
-  v = view(canvas, project.focus),
+  spread = floors.flatMap((f) => f.outlines.flat()),
+  side = (k: number) =>
+    Math.max(...spread.map((p) => p[k])) - Math.min(...spread.map((p) => p[k])),
+  v = view(canvas, project.focus, [side(0) / 2, side(1) / 2]),
   sim = await physics(project.start);
 const list = entities(v, sim),
   edit = editor(v.model, await storage(project.storage)),
+  nearby = lights(v.renderer, list, v.sun),
   light = v.contact
-    ? bounce(v.renderer, v.scene, list, edit.state, v.ambient)
+    ? bounce(v.renderer, v.scene, list, edit.state, v.ambient, nearby)
     : undefined;
+if (light) nearby.add(light.grids);
 let mode = "plan",
   camera: T.Camera = v.orbit,
   target: Entity | undefined;
@@ -272,10 +278,25 @@ function frame(now: number) {
     const pose = [g.visible, sliced, ...g.position, g.rotation.y].join();
     if (g.userData.pose !== pose) {
       g.userData.pose = pose;
-      v.renderer.shadowMap.needsUpdate = true;
+      nearby.stir(g.position);
       wake();
     }
   }
+  // Lamps and windows of the closest rooms. Larger homes exceed what a
+  // graphics card can shade at once.
+  const eye = walking() ? v.eye.position : v.controls.target;
+  if (
+    nearby.choose((room) =>
+      focused && !walking()
+        ? Number(room.id !== focused)
+        : away(
+            floors.find((f) => f.room === room)!,
+            eye.x,
+            eye.z,
+          ),
+    )
+  )
+    wake();
   camera.updateMatrixWorld();
   const sight = [
     ...camera.matrixWorld.elements,
@@ -287,8 +308,8 @@ function frame(now: number) {
   const poses = list
     .map(({ g }) => [...g.position, g.rotation.y].join())
     .join();
-  if (poses !== placed || edit.state !== seen) light?.refresh();
-  else if (light?.settle()) wake();
+  if (poses !== placed || edit.state !== seen) light?.refresh(edit.state);
+  else if (light?.settle(walking())) wake();
   placed = poses;
   drawn = sight;
   seen = edit.state;

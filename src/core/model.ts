@@ -41,6 +41,8 @@ export type Port = Pose & {
   sill: number;
   type: "door" | "window";
   owner: boolean;
+  // Joins this opening to "room/port". One side names the other.
+  to?: string;
 };
 export function transform({ p, yaw }: Pose, [x, y, z]: V): V {
   const c = Math.cos(yaw),
@@ -79,7 +81,10 @@ export type Part = {
     | "sky"
     | "rug"
     | "roof";
-  shape?: "leaf" | "drape" | "pot" | "pillow" | "tube";
+  // A prism extrudes the outline along local Z, a slab along Y. Its points are
+  // XY or XZ relative to the offset. Solid ones must be convex.
+  shape?: "leaf" | "drape" | "pot" | "pillow" | "tube" | "prism" | "slab";
+  outline?: [number, number][];
   // Visual only. Rounded box edges, bottom to top cylinder width ratio, tube
   // points relative to the item and an XYZ rotation for non-solid parts.
   radius?: number;
@@ -123,13 +128,30 @@ export type Project = {
   badge: string;
   // Browser storage key. Every project needs its own.
   storage: string;
-  // The first room sits at the origin. A second joins through ports[0].
-  rooms: [Room] | [Room, Room];
+  // The first room sits at the origin. Others join through Port.to. Without
+  // any, a second room joins through ports[0].
+  rooms: [Room, ...Room[]];
   // Walking start. Yaw zero looks along -Z.
   start: { x: number; z: number; yaw: number; pitch?: number };
   // Overview centre on the floor plane.
   focus: { x: number; z: number };
 };
+// Corner points of a prism or slab around its offset.
+export function corners(b: Part): V[] {
+  const prism = b.shape === "prism",
+    half = b.size[prism ? 2 : 1] / 2;
+  return (b.outline ?? []).flatMap(([u, v]): V[] =>
+    [-half, half].map((d): V => (prism ? [u, v, d] : [u, d, v])),
+  );
+}
+function convex(o: [number, number][]) {
+  const turns = o.map(([x, y], i) => {
+    const [a, b] = o[(i + 1) % o.length],
+      [c, d] = o[(i + 2) % o.length];
+    return (a - x) * (d - b) - (b - y) * (c - a);
+  });
+  return turns.every((t) => t > -1e-9) || turns.every((t) => t < 1e-9);
+}
 export function motion(item: Item, t: number): Pose {
   const travel =
     (item.limit ?? 0) *
@@ -167,7 +189,9 @@ export function validate(r: Room) {
       if (
         !b.size.every((n) => n > 0 && Number.isFinite(n)) ||
         (b.solid && b.turn) ||
-        (b.shape === "tube" && (b.path?.length ?? 0) < 2)
+        (b.shape === "tube" && (b.path?.length ?? 0) < 2) ||
+        ((b.shape === "prism" || b.shape === "slab") &&
+          ((b.outline?.length ?? 0) < 3 || (b.solid && !convex(b.outline!))))
       )
         throw Error(i.id);
   for (const l of r.links)

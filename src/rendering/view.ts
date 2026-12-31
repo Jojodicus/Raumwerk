@@ -10,6 +10,8 @@ export const compact = Math.min(screen.width, screen.height) <= 700;
 export function view(
   canvas: HTMLCanvasElement,
   focus: { x: number; z: number },
+  // Half the width and depth of the plan. Two rooms fit the default distances.
+  [across, deep] = [0, 0],
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -43,7 +45,11 @@ export function view(
   sun.position.set(x0 + 4, 6, z0 - 9);
   sun.target.position.set(x0, 0, z0);
   sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });
+  const wide = Math.max(1, Math.hypot(across, deep) / 5),
+    s = 6 * wide;
+  sun.position.sub(sun.target.position).multiplyScalar(wide);
+  sun.position.add(sun.target.position);
+  Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s });
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.008;
   sun.shadow.radius = 3;
@@ -69,7 +75,10 @@ export function view(
     if (b.shape !== "tube") m.position.set(...b.offset);
     if (b.turn) m.rotation.set(...b.turn);
     else m.rotation.z = b.tilt ?? 0;
-    m.castShadow = !["sky", "glass", "glow"].includes(b.surface ?? "");
+    // Sockets and handles only cost time in the shadow pass.
+    m.castShadow =
+      !["sky", "glass", "glow"].includes(b.surface ?? "") &&
+      Math.max(...b.size) > 0.12;
     m.receiveShadow = true;
     if (b.surface === "mirror") m.add(reflection(b));
     return m;
@@ -92,12 +101,14 @@ export function view(
     plane.userData.transient = true;
     return plane;
   }
+  let fit = 1;
   function resize() {
     const a = innerWidth / innerHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio, compact ? 1.35 : 2));
     renderer.setSize(innerWidth, innerHeight);
     eye.aspect = orbit.aspect = a;
-    const h = Math.max(3, 4.9 / a);
+    const h = Math.max(3, 4.9 / a, deep * 1.3, (across + 0.6) / a);
+    fit = h / Math.max(3, 4.9 / a);
     Object.assign(top, { left: -h * a, right: h * a, top: h, bottom: -h });
     for (const c of [eye, orbit, top]) c.updateProjectionMatrix();
   }
@@ -107,14 +118,15 @@ export function view(
       .copy(controls.target)
       .add(
         new T.Vector3(3.5, 8, 11).multiplyScalar(
-          Math.max(
-            isolated ? 0.76 : 0.9,
-            ((isolated ? 0.64 : 1) * (orbit.aspect < 0.7 ? 1.32 : 1.52)) /
-              orbit.aspect,
-          ),
+          (isolated ? 1 : wide) *
+            Math.max(
+              isolated ? 0.76 : 0.9,
+              ((isolated ? 0.64 : 1) * (orbit.aspect < 0.7 ? 1.32 : 1.52)) /
+                orbit.aspect,
+            ),
         ),
       );
-    top.zoom = isolated ? Math.min(1.7, top.top / 2.7) : 1;
+    top.zoom = isolated ? Math.min(1.7 * fit, top.top / 2.7) : 1;
     top.updateProjectionMatrix();
     top.position.set(x, 14, z);
     top.up.set(0, 0, -1);
@@ -153,6 +165,7 @@ export function view(
     model,
     grid,
     ambient,
+    sun,
     renderer,
     eye,
     orbit,

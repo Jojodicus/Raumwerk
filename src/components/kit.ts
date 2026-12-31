@@ -72,29 +72,127 @@ export function opening(
     ...(sill ? [painted([gap, sill, t], [0, sill / 2, 0])] : []),
   ];
 }
-export type Gap = { from: number; to: number; top: number; sill?: number };
-// Wall from local X zero to length with ordered openings anywhere along it.
+// Upright polygon in XY, extruded along Z. Points sit in item coordinates.
+export function prism(
+  points: [number, number][],
+  depth: number,
+  z = 0,
+  color = white,
+  solid = true,
+): Part {
+  const [x0, y0, x1, y1] = bounds(points),
+    x = (x0 + x1) / 2,
+    y = (y0 + y1) / 2;
+  return {
+    ...box([x1 - x0, y1 - y0, depth], color, [x, y, z], solid),
+    shape: "prism",
+    outline: points.map(([u, v]) => [u - x, v - y]),
+  };
+}
+// Flat polygon in XZ around height y.
+export function slab(
+  points: [number, number][],
+  thickness: number,
+  y = 0,
+  color = white,
+  solid = true,
+): Part {
+  const [x0, z0, x1, z1] = bounds(points),
+    x = (x0 + x1) / 2,
+    z = (z0 + z1) / 2;
+  return {
+    ...box([x1 - x0, thickness, z1 - z0], color, [x, y, z], solid),
+    shape: "slab",
+    outline: points.map(([u, v]) => [u - x, v - z]),
+  };
+}
+const bounds = (points: [number, number][]) => {
+  const [u, v] = [points.map((p) => p[0]), points.map((p) => p[1])];
+  return [Math.min(...u), Math.min(...v), Math.max(...u), Math.max(...v)];
+};
+export type Gap = {
+  from: number;
+  to: number;
+  top: number;
+  sill?: number;
+  // Height of a slanted head at the far edge.
+  topEnd?: number;
+};
+// Wall from local X zero to length with ordered openings anywhere along it. A
+// profile of [x, height] points replaces the height under a sloped ceiling.
 export function wallRun(
   length: number,
   h: number,
   t: number,
   gaps: Gap[] = [],
+  profile: [number, number][] = [
+    [0, h],
+    [length, h],
+  ],
 ) {
   const parts: Part[] = [];
-  const slab = (a: number, b: number, y0: number, y1: number) => {
-    if (b - a > 1e-6 && y1 - y0 > 1e-6)
-      parts.push(painted([b - a, y1 - y0, t], [(a + b) / 2, (y0 + y1) / 2, 0]));
+  const height = (x: number) => {
+    const i = Math.max(
+      1,
+      profile.findIndex((p) => p[0] >= x - 1e-9),
+    );
+    const [[a, y0], [b, y1]] = [profile[i - 1], profile[i]];
+    return y0 + ((y1 - y0) * (x - a)) / (b - a);
+  };
+  // Heights at the left and right edge.
+  const piece = (a: number, b: number, low: number[], high: number[]) => {
+    if (b - a < 1e-6 || Math.max(high[0] - low[0], high[1] - low[1]) < 1e-6)
+      return;
+    if (low[0] === low[1] && Math.abs(high[0] - high[1]) < 1e-6)
+      parts.push(
+        painted(
+          [b - a, high[0] - low[0], t],
+          [(a + b) / 2, (low[0] + high[0]) / 2, 0],
+        ),
+      );
+    else
+      parts.push({
+        ...prism(
+          [
+            [a, low[0]],
+            [b, low[1]],
+            [b, high[1]],
+            [a, high[0]],
+          ],
+          t,
+        ),
+        surface: "plaster",
+      });
+  };
+  // Splits at bends of the profile. The last bound is the wall top.
+  const column = (a: number, b: number, low: number[], high?: number[]) => {
+    const at = [
+      a,
+      ...profile.map((p) => p[0]).filter((x) => x > a + 1e-6 && x < b - 1e-6),
+      b,
+    ];
+    const mix = (v: number[], x: number) =>
+      v[0] + ((v[1] - v[0]) * (x - a)) / (b - a);
+    if (high) return piece(a, b, low, high);
+    for (let i = 1; i < at.length; i++)
+      piece(
+        at[i - 1],
+        at[i],
+        [mix(low, at[i - 1]), mix(low, at[i])],
+        [height(at[i - 1]), height(at[i])],
+      );
   };
   let x = 0;
   for (const g of gaps) {
     if (g.from < x || g.to <= g.from || g.to > length)
       throw Error("Openings must be ordered and inside the wall");
-    slab(x, g.from, 0, h);
-    slab(g.from, g.to, 0, g.sill ?? 0);
-    slab(g.from, g.to, g.top, h);
+    const sill = g.sill ?? 0;
+    if (g.from > x) column(x, g.from, [0, 0]);
+    column(g.from, g.to, [0, 0], [sill, sill]);
+    column(g.from, g.to, [g.top, g.topEnd ?? g.top]);
     x = g.to;
   }
-  slab(x, length, 0, h);
+  if (length > x) column(x, length, [0, 0]);
   return parts;
 }
 export const wall = (
@@ -261,17 +359,21 @@ export const fixture = (p: V, power: number): Item => ({
 });
 // Centre distance of neighbouring boxes in one frame.
 export const boxPitch = 0.071;
-// Vertical frame. The first box is the lowest and sits at the item origin.
-export const plate = (boxes = 1): Part => ({
-  ...box(
-    [0.081, 0.081 + (boxes - 1) * boxPitch, 0.01],
-    "#f4f3ee",
-    [0, ((boxes - 1) * boxPitch) / 2, 0.005],
-    false,
-  ),
-  surface: "ceramic",
-  radius: 0.004,
-});
+// Vertical frame. The first box is the lowest and sits at the item origin. A
+// horizontal one runs along local X.
+export const plate = (boxes = 1, across = false): Part => {
+  const long = (boxes - 1) * boxPitch;
+  return {
+    ...box(
+      [0.081 + (across ? long : 0), 0.081 + (across ? 0 : long), 0.01],
+      "#f4f3ee",
+      [across ? long / 2 : 0, across ? 0 : long / 2, 0.005],
+      false,
+    ),
+    surface: "ceramic",
+    radius: 0.004,
+  };
+};
 export const rocker = (): Part[] => [
   { ...box([0.057, 0.057, 0.006], "#d8d7d2", [0, 0, 0.011], false) },
   {

@@ -86,6 +86,17 @@ export function geometry(b: Part, layer?: string): T.BufferGeometry {
   }
   if (b.shape === "pot")
     return new T.CylinderGeometry(0.5, 0.36, 1, 48).scale(x, y, z);
+  if (b.outline && (b.shape === "prism" || b.shape === "slab")) {
+    const flat = b.shape === "slab",
+      depth = flat ? y : z;
+    const g = new T.ExtrudeGeometry(
+      new T.Shape(b.outline.map(([u, v]) => new T.Vector2(u, v))),
+      { depth, bevelEnabled: false },
+    ).translate(0, 0, -depth / 2);
+    // Shape Y becomes local Z.
+    if (flat) g.rotateX(Math.PI / 2);
+    return grain ? project(g, b, grain) : g;
+  }
   if (b.shape === "drape") {
     const g = new T.PlaneGeometry(x, y, 72, 16),
       a = g.attributes.position;

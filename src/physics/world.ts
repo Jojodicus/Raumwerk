@@ -1,5 +1,5 @@
 import R from "@dimforge/rapier3d-compat";
-import { transform, type Pose, type Part } from "../core/model.ts";
+import { corners, transform, type Pose, type Part } from "../core/model.ts";
 export const step = 1 / 60;
 export const vector = ([x, y, z]: number[]) => ({ x, y, z });
 export function colliderPose(pose: Pose, b: Part) {
@@ -30,9 +30,11 @@ export async function physics(start = { x: 2.95, z: 2 }) {
     );
     body.userData = room;
     const collider = world.createCollider(
-      b.round
-        ? R.ColliderDesc.cylinder(y / 2, x / 2)
-        : R.ColliderDesc.cuboid(x / 2, y / 2, z / 2),
+      b.outline
+        ? R.ColliderDesc.convexHull(new Float32Array(corners(b).flat()))!
+        : b.round
+          ? R.ColliderDesc.cylinder(y / 2, x / 2)
+          : R.ColliderDesc.cuboid(x / 2, y / 2, z / 2),
       body,
     );
     return (pose: Pose, enabled: boolean) => {

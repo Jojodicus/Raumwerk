@@ -62,7 +62,7 @@ export const project: Project = {
   badge: "PRIVATE",
   // Change this when you add another project, so saved layouts stay separate.
   storage: "raumwerk-v1-home",
-  // Add a second room with matching ports to connect it through ports[0].
+  // Add rooms with matching ports. Name the partner in one: to: "room/port".
   rooms: [room()],
   start: { x: get("width") / 2, z: get("depth") - 0.6, yaw: 0 },
   focus: { x: get("width") / 2, z: get("depth") / 2 },

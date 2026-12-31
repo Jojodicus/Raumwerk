@@ -15,6 +15,6 @@ textures.ts builds tileable maps with a real size in metres. geometry.ts project
 
 `radius` rounds box edges, `taper` narrows a cylinder, `turn` rotates a non-solid part and `path` bends a tube. These are visual. Furniture edges are rounded by 4 mm by default.
 
-view.ts configures ACES, reflections and shadows. Shadows redraw only after something moves. bounce.ts captures light reflected between surfaces after a change, one grid per room from plain boxes. shading.ts adds contact shading. Both stay off on phones and without a GPU. Software renderers also skip relief and lamp shadows. `light` sets a lamp and `daylight` a window light. White rooms need less: start at 5 for a small bathroom.
+view.ts configures ACES, reflections and shadows. Shadows redraw only near something that moved. bounce.ts captures reflected light in small portions after a change, ignoring door swings, one grid per room from plain boxes. shading.ts adds contact shading. Both stay off on phones and without a GPU. lights.ts keeps the four closest lamps and windows lit, two on smaller graphics cards. Software renderers also skip relief and lamp shadows. `light` sets a lamp and `daylight` a window light. White rooms need less: start at 5 for a small bathroom.
 
 Two finishes on one plane flicker. Keep them 1 mm apart or let one stop at the other. The audit reports these spots.
