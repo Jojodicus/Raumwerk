@@ -23,9 +23,13 @@
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   },
+  "imports": {
+    "#project": "./src/rooms/project.ts"
+  },
   "scripts": {
     "workspace": "node scripts/workspace.mjs",
     "dev": "vite",
+    "dev:private": "vite --mode private",
     "preview": "vite preview",
     "build": "vite build",
     "typecheck": "tsc",
@@ -33,6 +37,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --config vitest.config.ts",
+    "test:private": "vitest run --mode private --config vitest.config.ts",
     "test:e2e": "playwright test",
     "notes": "node scripts/notes.ts",
     "validate:model": "node scripts/model.ts",

@@ -21,7 +21,8 @@ export function entities(
       const parts = item.parts.map((b) => {
         const mesh = v.mesh(b, ["sofa", "bed"].includes(item.id));
         mesh.rotation.z = b.tilt ?? 0;
-        if (item.id === "floor") mesh.material = parquet(b.size[0], b.size[2]);
+        if (item.id === "floor" && b.surface === "wood")
+          mesh.material = parquet(b.size[0], b.size[2]);
         mesh.name = id;
         g.add(mesh);
         return {

@@ -6,20 +6,29 @@ import { view } from "../rendering/view";
 import { entities, type Entity } from "../rendering/entities";
 import { physics, step } from "../physics/world";
 import { apartment, roomAt } from "../rooms/assembly";
+import { project } from "#project";
 import { transform } from "../core/model";
 import { el, hidden, panel } from "./ui";
 import { editor } from "./editor";
 import { input } from "./input";
+document.title = "Raumwerk · " + project.title;
+el("badge").textContent = project.badge;
 const canvas = document.querySelector("canvas")!,
-  v = view(canvas),
-  sim = await physics();
+  v = view(canvas, project.focus),
+  sim = await physics(project.start);
 const list = entities(v, sim),
-  edit = editor(v.model, await storage());
+  edit = editor(v.model, await storage(project.storage));
 let mode = "plan",
   camera: T.Camera = v.orbit,
   target: Entity | undefined;
 const walking = () => mode === "walk";
-const controls = input(canvas, v.eye, walking, () => edit.toggle(target));
+const controls = input(
+  canvas,
+  v.eye,
+  walking,
+  () => edit.toggle(target),
+  project.start,
+);
 const highlight = new T.Box3Helper(new T.Box3(), 0x75ffca),
   debug = new T.LineSegments(
     new T.BufferGeometry(),
@@ -57,11 +66,11 @@ function diagnostics() {
           .slice(0, 3)
           .map((m) => m.value)
           .join(" × ") +
-        " m\nOpening " +
-        r.ports[0].width +
-        " × " +
-        r.ports[0].height +
-        " m",
+        " m" +
+        r.ports
+          .slice(0, 1)
+          .map((p) => "\nOpening " + p.width + " × " + p.height + " m")
+          .join(""),
     )
     .join("\n\n");
 }

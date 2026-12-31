@@ -6,6 +6,15 @@ Read the [architecture](docs/architecture/overview.md) and [current status](docs
 
 GitHub Actions runs checks for pull requests and pushes to main. Enable Renovate for the repository to use [weekly dependency updates](renovate.json). Review the lockfile and visual changes before merging.
 
+## Develop alongside your own home
+
+Your home lives in `references/<name>` with its own Git repository. See [setup](docs/start.md). The app reaches it only through `#project` in private mode. Default builds, tests and CI use the demo.
+
+- Needed by any home? Put it in `src`, with a synthetic test. Import it from your model.
+- Specific to your home? Keep it in `references`. This includes sizes, room names in tests and captures.
+- Before a pull request run `pnpm check`, which ignores your home, and `pnpm test:private`, which tests it.
+- Describe changes without your measurements or screenshots. Reproduce bugs in the demo.
+
 ## Privacy
 
 Keep all real data in an ignored references directory or a private checkout. The client bundles source geometry into dist. Do not copy real rooms into a public branch. Check `git status --short --untracked-files=all` before staging. The README image is the only allowed PNG by default. Recreate it only from a clean synthetic demo at 1440 × 900. Do not attach real exports, notes, photographs, addresses or logs with private paths to issues.

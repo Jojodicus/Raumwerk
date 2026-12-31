@@ -12,7 +12,7 @@ Use ChatGPT with Codex, Claude Code, Gemini CLI or another coding assistant with
 
 ## Build one room
 
-> Use create-room. Reconstruct the verified shell in my private copy. Flag unknowns and keep the demo intact.
+> Use create-room. Reconstruct the verified shell in references/apartment/model. Flag unknowns and keep the demo intact.
 
 ## Review a shopping idea or correction
 

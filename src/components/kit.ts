@@ -50,6 +50,33 @@ export function opening(
     ...(sill ? [box([gap, sill, t], white, [0, sill / 2, 0])] : []),
   ];
 }
+export type Gap = { from: number; to: number; top: number; sill?: number };
+// Wall from local X zero to length with ordered openings anywhere along it.
+export function wallRun(
+  length: number,
+  h: number,
+  t: number,
+  gaps: Gap[] = [],
+) {
+  const parts: Part[] = [];
+  const slab = (a: number, b: number, y0: number, y1: number) => {
+    if (b - a > 1e-6 && y1 - y0 > 1e-6)
+      parts.push(
+        box([b - a, y1 - y0, t], white, [(a + b) / 2, (y0 + y1) / 2, 0]),
+      );
+  };
+  let x = 0;
+  for (const g of gaps) {
+    if (g.from < x || g.to <= g.from || g.to > length)
+      throw Error("Openings must be ordered and inside the wall");
+    slab(x, g.from, 0, h);
+    slab(g.from, g.to, 0, g.sill ?? 0);
+    slab(g.from, g.to, g.top, h);
+    x = g.to;
+  }
+  slab(x, length, 0, h);
+  return parts;
+}
 export const wall = (
   id: string,
   p: V,

@@ -5,14 +5,15 @@ export function input(
   eye: PerspectiveCamera,
   walking: () => boolean,
   use: () => void,
+  start: { yaw: number; pitch?: number },
 ) {
   const keys = new Set<string>(),
     stick = el("stick"),
     axis = new Vector2();
   let lastX = 0,
     lastY = 0;
-  let yaw = -Math.PI / 2,
-    pitch = 0;
+  let yaw = start.yaw,
+    pitch = start.pitch ?? 0;
   addEventListener("keydown", (e) => {
     if (
       !walking() ||
@@ -81,8 +82,8 @@ export function input(
     },
     reset() {
       keys.clear();
-      yaw = -Math.PI / 2;
-      pitch = 0;
+      yaw = start.yaw;
+      pitch = start.pitch ?? 0;
       axis.set(0, 0);
     },
     direction() {

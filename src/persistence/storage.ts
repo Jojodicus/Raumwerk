@@ -1,6 +1,5 @@
 import { parse, initial, type State } from "./state";
-const key = "raumwerk-v1";
-export async function storage() {
+export async function storage(key: string) {
   let db: IDBDatabase | undefined;
   let state = initial();
   try {

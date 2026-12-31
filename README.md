@@ -21,4 +21,6 @@ Open the printed address. Drag the coffee table, try **Measure**, or choose **Ex
 
 The demo rooms are fictional. Bring a GLB scan for a local preview. Turn it into an editable room with measurements and a coding assistant. No account or backend required.
 
+Run `pnpm workspace`, then `pnpm dev:private` to start [your own project](docs/start.md) in a folder Git ignores here.
+
 [MIT](LICENSE) · Keep real homes and photos private.

@@ -66,7 +66,7 @@ export type Part = {
   solid: boolean;
   round?: boolean;
   tilt?: number;
-  surface?: "wood" | "fabric" | "sky" | "rug";
+  surface?: "wood" | "fabric" | "sky" | "rug" | "glass";
   shape?: "leaf" | "drape" | "pot" | "pillow";
 };
 export type Item = Pose & {
@@ -95,6 +95,18 @@ export type Room = {
   links: Link[];
   references: string[];
   unknowns: string[];
+};
+export type Project = {
+  title: string;
+  badge: string;
+  // Browser storage key. Every project needs its own.
+  storage: string;
+  // The first room sits at the origin. A second joins through ports[0].
+  rooms: [Room] | [Room, Room];
+  // Walking start. Yaw zero looks along -Z.
+  start: { x: number; z: number; yaw: number; pitch?: number };
+  // Overview centre on the floor plane.
+  focus: { x: number; z: number };
 };
 export function motion(item: Item, t: number): Pose {
   const travel = (item.limit ?? 0) * Math.min(1, Math.max(0, t));

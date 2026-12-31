@@ -2,7 +2,10 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Part } from "../core/model.ts";
-export function view(canvas: HTMLCanvasElement) {
+export function view(
+  canvas: HTMLCanvasElement,
+  focus: { x: number; z: number },
+) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.outputColorSpace = T.SRGBColorSpace;
@@ -11,11 +14,13 @@ export function view(canvas: HTMLCanvasElement) {
   const scene = new T.Scene(),
     model = new T.Group();
   scene.background = new T.Color("#20262c");
+  const x0 = Math.round(focus.x),
+    z0 = Math.round(focus.z);
   const grid = new T.GridHelper(80, 160, 0x333b41, 0x282f35);
-  grid.position.set(4, -0.17, 2);
+  grid.position.set(x0, -0.17, z0);
   const sun = new T.DirectionalLight("#ffe6c1", 3.4);
-  sun.position.set(8, 6, -7);
-  sun.target.position.set(4, 0, 2);
+  sun.position.set(x0 + 4, 6, z0 - 9);
+  sun.target.position.set(x0, 0, z0);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });
   sun.shadow.mapSize.set(2048, 2048);
@@ -76,7 +81,7 @@ export function view(canvas: HTMLCanvasElement) {
     const m = new T.Mesh(g, material(b.color));
     if (g === cube || g === round) m.scale.set(...b.size);
     m.position.set(...b.offset);
-    m.castShadow = b.surface !== "sky";
+    m.castShadow = b.surface !== "sky" && b.surface !== "glass";
     m.receiveShadow = true;
     return m;
   }
@@ -91,7 +96,7 @@ export function view(canvas: HTMLCanvasElement) {
     Object.assign(top, { left: -h * a, right: h * a, top: h, bottom: -h });
     for (const c of [eye, orbit, top]) c.updateProjectionMatrix();
   }
-  function preset(x = 4.1, z = 2, isolated = false) {
+  function preset(x = focus.x, z = focus.z, isolated = false) {
     controls.target.set(x, 0.85, z);
     orbit.position
       .copy(controls.target)

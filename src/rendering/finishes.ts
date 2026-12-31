@@ -1,6 +1,14 @@
 import * as T from "three";
 import type { Part } from "../core/model";
 type Surface = "fabric" | "wood" | "sky" | "rug";
+const glass = (color: string) =>
+  new T.MeshStandardMaterial({
+    color,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    roughness: 0.08,
+  });
 function texture(kind: Surface) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 512;
@@ -79,6 +87,10 @@ export function finishes() {
   return (b: Part, color: string) => {
     const kind = b.surface!;
     const key = kind + color;
+    if (kind === "glass") {
+      if (!cache.has(key)) cache.set(key, glass(color));
+      return cache.get(key)!;
+    }
     if (!maps.has(kind)) maps.set(kind, texture(kind));
     if (!cache.has(key)) {
       const map = maps.get(kind)!;

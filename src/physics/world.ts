@@ -17,7 +17,7 @@ export function colliderPose(pose: Pose, b: Part) {
     },
   };
 }
-export async function physics() {
+export async function physics(start = { x: 2.95, z: 2 }) {
   await R.init();
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = step;
@@ -83,7 +83,7 @@ export async function physics() {
     };
   }
   let vy = 0;
-  function spawn(x = 2.95, z = 2) {
+  function spawn(x = start.x, z = start.z) {
     body.setTranslation({ x, y: centreHeight + clearance, z }, true);
     vy = 0;
     world.step();
