@@ -39,5 +39,5 @@ Raumwerk*.json
 *.tif*
 *.avif
 *.HEIC
-!docs/tour.webp
+!docs/tour.avif
 !docs/planner.png
