@@ -1,5 +1,20 @@
 # Finishes
 
-Use MeshStandardMaterial with sRGB base colors and linear data maps. view.ts caches colors and configures ACES, antialiasing and device pixel limits. parquet.ts builds deterministic local boards with a 3.2 m repeat on horizontal faces. Edges currently reuse box UVs. Narrow screens start without shadow maps. Check surface scale and light response before adding textures. Never put source photos into the served directory.
+Set `surface` on a part. finishes.ts caches one MeshStandardMaterial per surface and color.
 
-finishes.ts creates deterministic fabric, rug, sky and wood maps shared by finish type. These use fitted part UVs. The sky is an illustrative view. Angled sunlight enters through non-shadow-casting panes. Decorative leaf, pot, pillow and drape meshes do not define room measurements.
+| Surface                            | Use                                                       |
+| ---------------------------------- | --------------------------------------------------------- |
+| wood, stone, plaster, fabric, roof | Textured, tinted by the part color                        |
+| ceramic, metal                     | Smooth white goods and fittings                           |
+| glass                              | Clear pane                                                |
+| mirror                             | Live reflection on the positive side of the thinnest axis |
+| glow                               | Light panel. Off with its switch                          |
+| sky, rug                           | Pictures stretched over the part                          |
+
+textures.ts builds tileable maps with a real size in metres. geometry.ts projects them so scale stays constant. Wood grain follows the longest edge. sRGB applies only to color maps. Never put source photos into the served directory.
+
+`radius` rounds box edges, `taper` narrows a cylinder, `turn` rotates a non-solid part and `path` bends a tube. These are visual. Furniture edges are rounded by 4 mm by default.
+
+view.ts configures ACES, reflections and shadows. Shadows redraw only after something moves. shading.ts adds contact shading and stays off on narrow screens. Software renderers also skip relief and lamp shadows. `light` sets a lamp and `daylight` a window light. White rooms need less: start at 5 for a small bathroom.
+
+Two finishes on one plane flicker. Keep them 1 mm apart or let one stop at the other. The audit reports these spots.

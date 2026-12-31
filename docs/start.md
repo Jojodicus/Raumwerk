@@ -33,11 +33,16 @@ references/
   apartment/          one home
     measurements.md   spans with endpoints and sources
     model/project.ts  your rooms, shown by pnpm dev:private
+    checks/           tests for pnpm test:private
 ```
 
 Add photos and floor plans to the home's folder, outside `model`. Only `model` is served to the browser.
 
-To build your room, edit `model/project.ts` or [ask your assistant](prompts.md). Start with `width`, `depth` and `height`, all in metres. Walls, doors and furniture come from the [kit](../src/components/kit.ts). [Rooms](architecture/room-interface.md) explains origins and openings. The page updates when you save. Optional checks go in `*.test.ts` files in the home's folder and run with `pnpm test:private`.
+To build your room, edit `model/project.ts` or [ask your assistant](prompts.md). Start with `width`, `depth` and `height`, all in metres. Walls, doors and furniture come from the [kit](../src/components/kit.ts). [Rooms](architecture/room-interface.md) explains origins and openings. The page updates when you save. Unsure about a size? Compare it with [building standards](modeling/standards.md).
+
+**Inspect → Model checks** lists flickering surfaces and objects that run into each other. `pnpm test:private` runs the same check from `checks/home.test.ts`. Add your own `*.test.ts` files beside it.
+
+If something looks flat or plastic, set its [surface](modeling/materials.md). If it sits in the wrong place, compare its position with your scan before moving it.
 
 `references` is ignored by this repository. Give it its own Git history, with a private remote if you want a backup:
 

@@ -66,8 +66,26 @@ export type Part = {
   solid: boolean;
   round?: boolean;
   tilt?: number;
-  surface?: "wood" | "fabric" | "sky" | "rug" | "glass";
-  shape?: "leaf" | "drape" | "pot" | "pillow";
+  surface?:
+    | "wood"
+    | "stone"
+    | "plaster"
+    | "fabric"
+    | "ceramic"
+    | "metal"
+    | "glass"
+    | "mirror"
+    | "glow"
+    | "sky"
+    | "rug"
+    | "roof";
+  shape?: "leaf" | "drape" | "pot" | "pillow" | "tube";
+  // Visual only. Rounded box edges, bottom to top cylinder width ratio, tube
+  // points relative to the item and an XYZ rotation for non-solid parts.
+  radius?: number;
+  taper?: number;
+  path?: V[];
+  turn?: V;
 };
 export type Item = Pose & {
   id: string;
@@ -76,7 +94,11 @@ export type Item = Pose & {
   parts: Part[];
   action?: "door" | "drawer" | "switch";
   limit?: number;
+  // The leaf passes through its frame and opens to either side.
+  swing?: "both";
   light?: number;
+  // Window light entering along local +Z from a local point.
+  daylight?: { p: V; power: number };
   cut?: V;
   editable?: boolean;
 };
@@ -109,15 +131,24 @@ export type Project = {
   focus: { x: number; z: number };
 };
 export function motion(item: Item, t: number): Pose {
-  const travel = (item.limit ?? 0) * Math.min(1, Math.max(0, t));
+  const travel =
+    (item.limit ?? 0) *
+    Math.min(1, Math.max(item.swing === "both" ? -1 : 0, t));
   return {
     p: item.action === "drawer" ? transform(item, [0, 0, travel]) : item.p,
     yaw: item.yaw + (item.action === "door" ? travel : 0),
   };
 }
+// Whether the positive swing moves the leaf towards a point in item space.
+export function swingsTowards(item: Item, [x, , z]: V) {
+  const [cx, , cz] = item.parts[0].offset;
+  return x * cz - z * cx > 0;
+}
 export function validate(r: Room) {
   const ids = [...r.items, ...r.ports, ...r.measures].map((x) => x.id);
-  if (new Set(ids).size !== ids.length) throw Error("Duplicate ID");
+  const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
+  if (twice.length)
+    throw Error(`Duplicate ID in ${r.id}: ${[...new Set(twice)].join(", ")}`);
   for (const p of r.ports)
     if (
       ![p.width, p.height, p.depth].every((n) => Number.isFinite(n) && n > 0) ||
@@ -133,7 +164,12 @@ export function validate(r: Room) {
       throw Error("Conflict " + m.id + " " + residual(m, r.measures));
   for (const i of r.items)
     for (const b of i.parts)
-      if (!b.size.every((n) => n > 0 && Number.isFinite(n))) throw Error(i.id);
+      if (
+        !b.size.every((n) => n > 0 && Number.isFinite(n)) ||
+        (b.solid && b.turn) ||
+        (b.shape === "tube" && (b.path?.length ?? 0) < 2)
+      )
+        throw Error(i.id);
   for (const l of r.links)
     if (![l.from, l.to].every((id) => r.items.some((i) => i.id === id)))
       throw Error("Missing endpoint");

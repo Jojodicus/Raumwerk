@@ -32,5 +32,10 @@ export function parquet(w: number, d: number) {
   map.colorSpace = SRGBColorSpace;
   map.repeat.set(w / 3.2, d / 3.2);
   map.anisotropy = 4;
-  return new MeshStandardMaterial({ map, roughness: 0.7 });
+  return new MeshStandardMaterial({
+    map,
+    bumpMap: map,
+    bumpScale: 0.6,
+    roughness: 0.48,
+  });
 }

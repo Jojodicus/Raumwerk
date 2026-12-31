@@ -1,6 +1,6 @@
 import * as k from "../components/kit.ts";
 import type { Room, V, Item } from "../core/model.ts";
-const { box, item, white, oak, ink } = k;
+const { box, cushion, item, white, oak, ink } = k;
 const right = Math.PI / 2;
 export function shell(
   id: string,
@@ -46,8 +46,8 @@ export function shell(
       h,
       t,
     ),
-    k.fixture([w / 2, h - 0.19, d / 2], 24),
-    k.electrical([0.6, 0.32, 0.015], 0, false),
+    k.fixture([w / 2, h - 0.19, d / 2], 15),
+    k.electrical([0.6, 0.3, 0], 0, false),
   ];
   if (owner)
     items.push(
@@ -80,7 +80,7 @@ export function shell(
         top - 0.05,
         -right,
       ),
-      k.electrical([w - 0.018, 1.15, d / 2 - 0.8], -right, true),
+      k.electrical([w, 1.05, d / 2 - 0.8], -right, true),
     );
   items.push(
     item(
@@ -171,14 +171,14 @@ export function lounge() {
       "Sofa",
       [0.63, 0, 2.08],
       [
-        box([0.95, 0.32, 2.62], green, [0, 0.24, 0]),
-        box([0.22, 0.65, 2.6], green, [-0.4, 0.56, 0]),
+        cushion([0.95, 0.32, 2.62], green, [0, 0.24, 0]),
+        cushion([0.22, 0.65, 2.6], green, [-0.4, 0.56, 0]),
         ...[-1, 1].flatMap((s) => [
-          box([1, 0.49, 0.19], green, [0, 0.4, s * 1.23]),
-          box([0.8, 0.18, 1.12], "#78938a", [0.1, 0.46, s * 0.56]),
-          box([0.23, 0.46, 1.09], "#68877d", [-0.2, 0.72, s * 0.56]),
+          cushion([1, 0.49, 0.19], green, [0, 0.4, s * 1.23]),
+          cushion([0.8, 0.18, 1.12], "#78938a", [0.1, 0.46, s * 0.56]),
+          cushion([0.23, 0.46, 1.09], "#68877d", [-0.2, 0.72, s * 0.56]),
           {
-            ...box(
+            ...cushion(
               [0.24, 0.44, 0.46],
               s === 1 ? "#ce7346" : white,
               [0.04, 0.72, s * 0.88],
@@ -249,19 +249,24 @@ export function bedroom() {
       "Bed",
       [2.39, 0, 2],
       [
-        box([2.14, 0.32, 1.84], oak, [0, 0.2, 0]),
-        box([2, 0.23, 1.8], white, [0, 0.46, 0]),
-        box([0.14, 1, 1.94], oak, [1.06, 0.5, 0]),
-        box([1.35, 0.17, 1.86], "#99a9b5", [-0.35, 0.62, 0]),
+        { ...box([2.14, 0.32, 1.84], oak, [0, 0.2, 0]), radius: 0.03 },
+        cushion([2, 0.23, 1.8], white, [0, 0.46, 0]),
+        { ...box([0.14, 1, 1.94], oak, [1.06, 0.5, 0]), radius: 0.03 },
+        cushion([1.35, 0.17, 1.86], "#99a9b5", [-0.35, 0.62, 0]),
         ...[-1, 1].map((s) => ({
-          ...box([0.51, 0.22, 0.75], white, [0.68, 0.66, s * 0.42], false),
+          ...cushion([0.51, 0.22, 0.75], white, [0.68, 0.66, s * 0.42], false),
           shape: "pillow" as const,
           tilt: 0.14,
         })),
-        box([0.19, 0.08, 1.87], "#ced5d7", [0.19, 0.72, 0], false),
-        box([0.46, 0.06, 1.89], "#b86643", [-0.63, 0.73, 0]),
+        cushion([0.19, 0.08, 1.87], "#ced5d7", [0.19, 0.72, 0], false),
+        cushion([0.46, 0.06, 1.89], "#b86643", [-0.63, 0.73, 0]),
         ...[-1, 1].map((s) =>
-          box([0.46, 0.38, 0.04], "#b86643", [-0.63, 0.55, s * 0.94], false),
+          cushion(
+            [0.46, 0.38, 0.04],
+            "#b86643",
+            [-0.63, 0.55, s * 0.94],
+            false,
+          ),
         ),
       ],
     ),

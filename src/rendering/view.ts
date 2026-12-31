@@ -1,7 +1,10 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import type { Part } from "../core/model.ts";
+import { geometry } from "./geometry.ts";
+import { shading, accelerated } from "./shading.ts";
 export function view(
   canvas: HTMLCanvasElement,
   focus: { x: number; z: number },
@@ -11,13 +14,29 @@ export function view(
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.shadowMap.enabled = innerWidth > 700;
   renderer.shadowMap.type = T.PCFShadowMap;
+  // Shadows are redrawn only after something moves. See main.ts.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  // One frame has several passes. Statistics cover all of them.
+  renderer.info.autoReset = false;
   const scene = new T.Scene(),
     model = new T.Group();
   scene.background = new T.Color("#20262c");
+  const pmrem = new T.PMREMGenerator(renderer),
+    room = new RoomEnvironment();
+  const environment = pmrem.fromScene(room, 0.04);
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.3;
+  room.dispose();
+  pmrem.dispose();
+  const contact = shading(renderer),
+    fast = accelerated(renderer);
   const x0 = Math.round(focus.x),
     z0 = Math.round(focus.z);
   const grid = new T.GridHelper(80, 160, 0x333b41, 0x282f35);
   grid.position.set(x0, -0.17, z0);
+  // Part of the backdrop. See the compose pass in shading.ts.
+  grid.material.depthWrite = false;
   const sun = new T.DirectionalLight("#ffe6c1", 3.4);
   sun.position.set(x0 + 4, 6, z0 - 9);
   sun.target.position.set(x0, 0, z0);
@@ -30,7 +49,7 @@ export function view(
     grid,
     sun,
     sun.target,
-    new T.HemisphereLight("#e6f1ff", "#e4c09a", 1.08),
+    new T.HemisphereLight("#f3f6ff", "#d9cbb8", 0.7),
     model,
   );
   const eye = new T.PerspectiveCamera(72, 1, 0.025, 100),
@@ -46,44 +65,33 @@ export function view(
   planControls.maxZoom = 16;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.minDistance = 0.5;
-  const materials = new Map<string, T.MeshStandardMaterial>(),
-    cube = new T.BoxGeometry(),
-    round = new T.CylinderGeometry(0.5, 0.5, 1, 40);
-  function material(color: string) {
-    if (!materials.has(color))
-      materials.set(
-        color,
-        new T.MeshStandardMaterial({ color, roughness: 0.79 }),
-      );
-    return materials.get(color)!;
-  }
-  function mesh(b: Part, soft: boolean) {
-    let g: T.BufferGeometry =
-      soft && !b.round
-        ? new RoundedBoxGeometry(...b.size, 2, 0.055)
-        : b.round
-          ? round
-          : cube;
-    if (b.shape === "pillow") g = new RoundedBoxGeometry(...b.size, 4, 0.11);
-    if (b.shape === "leaf")
-      g = new T.SphereGeometry(0.5, 8, 10).scale(...b.size);
-    if (b.shape === "pot")
-      g = new T.CylinderGeometry(0.5, 0.36, 1, 24).scale(...b.size);
-    if (b.shape === "drape") {
-      g = new T.PlaneGeometry(b.size[0], b.size[1], 52, 4);
-      const a = g.attributes.position;
-      for (let i = 0; i < a.count; i++) {
-        a.setZ(i, (Math.sin(a.getX(i) * 105) * b.size[2]) / 2);
-        a.setX(i, a.getX(i) * (1 - a.getY(i) * 0.12));
-      }
-      g.computeVertexNormals();
-    }
-    const m = new T.Mesh(g, material(b.color));
-    if (g === cube || g === round) m.scale.set(...b.size);
-    m.position.set(...b.offset);
-    m.castShadow = b.surface !== "sky" && b.surface !== "glass";
+  function mesh(b: Part, layer: string) {
+    const m = new T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>(
+      geometry(b, layer),
+    );
+    if (b.shape !== "tube") m.position.set(...b.offset);
+    if (b.turn) m.rotation.set(...b.turn);
+    else m.rotation.z = b.tilt ?? 0;
+    m.castShadow = !["sky", "glass", "glow"].includes(b.surface ?? "");
     m.receiveShadow = true;
+    if (b.surface === "mirror") m.add(reflection(b));
     return m;
+  }
+  // Reflects from the positive side of the thinnest axis.
+  function reflection(b: Part) {
+    const [x, y, z] = b.size,
+      flat = x < z;
+    const w = flat ? z : x;
+    const plane = new Reflector(new T.PlaneGeometry(w, y), {
+      textureWidth: Math.min(1024, Math.round(w * 1000)),
+      textureHeight: Math.min(1024, Math.round(y * 1000)),
+      clipBias: 0.001,
+    });
+    plane.position.set(flat ? x / 2 + 0.0008 : 0, 0, flat ? 0 : z / 2 + 0.0008);
+    plane.rotation.y = flat ? Math.PI / 2 : 0;
+    plane.raycast = () => {};
+    plane.userData.transient = true;
+    return plane;
   }
   function resize() {
     const a = innerWidth / innerHeight;
@@ -139,7 +147,8 @@ export function view(
         o.material.dispose();
       }
     });
-    materials.forEach((m) => m.dispose());
+    contact.dispose();
+    environment.dispose();
     renderer.dispose();
   });
   return {
@@ -154,6 +163,12 @@ export function view(
     planControls,
     preset,
     mesh,
-    material,
+    fast,
+    contact: innerWidth > 700 && fast,
+    render(camera: T.Camera) {
+      renderer.info.reset();
+      if (this.contact) contact.render(scene, camera);
+      else renderer.render(scene, camera);
+    },
   };
 }

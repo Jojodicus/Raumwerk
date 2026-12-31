@@ -21,10 +21,13 @@ const note = z.strictObject({
 });
 export type Note = z.infer<typeof note>;
 export type Anchor = Note["start"];
+// "back" is the second opening direction of a two-way door.
+const action = z.union([z.boolean(), z.literal("back")]);
+export type Action = z.infer<typeof action>;
 const variant = z.strictObject({
   notes: z.array(note).default([]),
   name: z.string().trim().min(1).max(48),
-  actions: z.record(z.string(), z.boolean()),
+  actions: z.record(z.string(), action),
   edits: z.record(
     z.string(),
     z.strictObject({
@@ -59,12 +62,12 @@ export function fork(s: State, name: string) {
 export function powered(
   links: { from: string; to: string; kind: string }[],
   id: string,
-  actions: Record<string, boolean>,
+  actions: Record<string, Action>,
   prefix: string,
 ) {
   return links
     .filter((l) => l.kind === "power" && l.to === id)
-    .every((l) => actions[prefix + l.from] ?? true);
+    .every((l) => !!(actions[prefix + l.from] ?? true));
 }
 export function effective(i: Item, id: string, s: State) {
   return i.editable ? { ...i, ...s.variants[s.active].edits[id] } : i;

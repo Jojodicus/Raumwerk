@@ -8,6 +8,7 @@ import { physics, step } from "../physics/world";
 import { apartment, roomAt } from "../rooms/assembly";
 import { project } from "#project";
 import { transform } from "../core/model";
+import { audit, describe } from "../core/audit";
 import { el, hidden, panel } from "./ui";
 import { editor } from "./editor";
 import { input } from "./input";
@@ -26,7 +27,7 @@ const controls = input(
   canvas,
   v.eye,
   walking,
-  () => edit.toggle(target),
+  () => edit.toggle(target, v.eye.position.clone()),
   project.start,
 );
 const highlight = new T.Box3Helper(new T.Box3(), 0x75ffca),
@@ -52,6 +53,7 @@ for (const { room, pose } of apartment) {
     markers.add(marker);
   }
 }
+const findings = audit(apartment);
 function diagnostics() {
   panel("diagnostics", "Model checks");
   el("measurements").textContent = apartment
@@ -71,6 +73,11 @@ function diagnostics() {
           .slice(0, 1)
           .map((p) => "\nOpening " + p.width + " × " + p.height + " m")
           .join(""),
+    )
+    .concat(
+      findings.length
+        ? "Check\n" + findings.map(describe).join("\n")
+        : "No overlaps or clashes found",
     )
     .join("\n\n");
 }
@@ -160,14 +167,28 @@ el("restart").onclick = () => {
   controls.reset();
   sim.spawn();
 };
-el("use").onclick = () => edit.toggle(target);
+el("use").onclick = () => edit.toggle(target, v.eye.position.clone());
 el("shadow").checked = v.renderer.shadowMap.enabled;
 el("shadow").onchange = () => {
   v.renderer.shadowMap.enabled = el("shadow").checked;
+  v.renderer.shadowMap.needsUpdate = true;
   v.scene.traverse((o) => {
     if (o instanceof T.Mesh) o.material.needsUpdate = true;
   });
 };
+el("contact").checked = v.contact;
+el("contact").onchange = () => {
+  v.contact = el("contact").checked;
+};
+const aim = [
+  [0, 0],
+  ...[0.05, 0.1].flatMap((r) =>
+    Array.from({ length: 6 }, (_, i) => [
+      r * Math.cos((i * Math.PI) / 3),
+      r * Math.sin((i * Math.PI) / 3),
+    ]),
+  ),
+];
 setMode("plan");
 let last = performance.now(),
   acc = 0,
@@ -207,17 +228,32 @@ function frame(now: number) {
       (walking() || !hidden.has(item.layer)) &&
       (walking() || !el("room").value || el("room").value === room.id) &&
       (!sliced || !!light);
-    if (light) g.children[0].visible = !sliced;
+    if (light)
+      for (const child of g.children)
+        if (child instanceof T.Mesh) child.visible = !sliced;
+    const pose = [g.visible, sliced, ...g.position, g.rotation.y].join();
+    if (g.userData.pose !== pose) {
+      g.userData.pose = pose;
+      v.renderer.shadowMap.needsUpdate = true;
+    }
   }
   if (walking() && !el("panel").hidden) {
     target = undefined;
     el("use").hidden = true;
   } else if (walking()) {
-    const { hit, e } = tools.pick();
-    target = hit && hit.distance <= 2.4 && e?.item.action ? e : undefined;
+    // Small switches and handles count when the crosshair is just beside them.
+    target = undefined;
+    for (const [x, y] of aim) {
+      const { hit, e } = tools.pick(x / v.eye.aspect, y);
+      if (hit && hit.distance <= 2.4 && e?.item.action) {
+        target = e;
+        break;
+      }
+    }
     el("use").hidden = !target;
     if (target)
-      el("use").textContent = (touch ? "" : "E · ") + edit.promptFor(target);
+      el("use").textContent =
+        (touch ? "" : "E · ") + edit.promptFor(target, true);
   }
   highlight.visible = !!edit.selected?.g.visible;
   if (edit.selected) highlight.box.setFromObject(edit.selected.g);
@@ -264,7 +300,7 @@ function frame(now: number) {
         highlight.box.getCenter(new T.Vector3()).project(camera).x > 0.15,
       );
   }
-  v.renderer.render(v.scene, camera);
+  v.render(camera);
   tools.paint();
   const pre = document.querySelector("pre")!;
   pre.hidden = !el("stats").checked;

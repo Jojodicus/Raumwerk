@@ -14,6 +14,28 @@ export const box = (
   solid,
   surface: color === oak ? "wood" : undefined,
 });
+// Upholstery, bedding and other soft shapes.
+export const cushion = (
+  size: V,
+  color: string,
+  offset: V = [0, 0, 0],
+  solid = true,
+): Part => ({
+  ...box(size, color, offset, solid),
+  surface: "fabric",
+  radius: 0.055,
+});
+// Painted wall and ceiling surface.
+const painted = (size: V, offset?: V): Part => ({
+  ...box(size, white, offset),
+  surface: "plaster",
+});
+const metal = (
+  color: string,
+  size: V,
+  offset: V,
+  extra: Partial<Part> = {},
+): Part => ({ ...box(size, color, offset, false), surface: "metal", ...extra });
 export const item = (
   id: string,
   name: string,
@@ -29,7 +51,7 @@ export const ceiling = (w: number, d: number, h: number): Item => ({
     "ceiling",
     "Ceiling",
     [w / 2, h + 0.06, d / 2],
-    [box([w, 0.12, d], white)],
+    [painted([w, 0.12, d])],
   ),
   cut: [0, 1, 0],
 });
@@ -44,10 +66,10 @@ export function opening(
   const side = (w - gap) / 2;
   return [
     ...[-1, 1].map((s) =>
-      box([side, h, t], white, [(s * (gap + side)) / 2, h / 2, 0]),
+      painted([side, h, t], [(s * (gap + side)) / 2, h / 2, 0]),
     ),
-    box([gap, h - top, t], white, [0, (h + top) / 2, 0]),
-    ...(sill ? [box([gap, sill, t], white, [0, sill / 2, 0])] : []),
+    painted([gap, h - top, t], [0, (h + top) / 2, 0]),
+    ...(sill ? [painted([gap, sill, t], [0, sill / 2, 0])] : []),
   ];
 }
 export type Gap = { from: number; to: number; top: number; sill?: number };
@@ -61,9 +83,7 @@ export function wallRun(
   const parts: Part[] = [];
   const slab = (a: number, b: number, y0: number, y1: number) => {
     if (b - a > 1e-6 && y1 - y0 > 1e-6)
-      parts.push(
-        box([b - a, y1 - y0, t], white, [(a + b) / 2, (y0 + y1) / 2, 0]),
-      );
+      parts.push(painted([b - a, y1 - y0, t], [(a + b) / 2, (y0 + y1) / 2, 0]));
   };
   let x = 0;
   for (const g of gaps) {
@@ -85,7 +105,7 @@ export const wall = (
   w: number,
   h: number,
   t: number,
-  parts = [box([w, h, t], white, [0, h / 2, 0])],
+  parts = [painted([w, h, t], [0, h / 2, 0])],
 ): Item => ({ ...item(id, "Wall", p, parts, "Architecture", yaw), cut });
 export const frame = (w: number, h: number, t: number) => [
   ...[-1, 1].map((s) =>
@@ -93,31 +113,71 @@ export const frame = (w: number, h: number, t: number) => [
   ),
   box([w, 0.05, t], oak, [0, h - 0.025, 0]),
 ];
+export const brass = "#c9a04e",
+  steel = "#c4c7c9";
+export type DoorStyle = {
+  color?: string;
+  // Lever, roses and hinges.
+  fittings?: string;
+  // Horizontal grooves instead of a flush leaf.
+  grooves?: number;
+  handleHeight?: number;
+};
+// Lever on both faces. The lever points to the hinge at local X zero.
+function lever(x: number, y: number, face: number, color: string) {
+  return [-1, 1].flatMap((s) => [
+    metal(color, [0.052, 0.008, 0.052], [x, y, s * (face + 0.004)], {
+      round: true,
+      turn: [Math.PI / 2, 0, 0],
+    }),
+    metal(color, [0.018, 0.045, 0.018], [x, y, s * (face + 0.03)], {
+      round: true,
+      turn: [Math.PI / 2, 0, 0],
+    }),
+    metal(color, [0.135, 0.02, 0.015], [x - 0.055, y, s * (face + 0.052)], {
+      radius: 0.0072,
+    }),
+    metal(color, [0.052, 0.006, 0.052], [x, y - 0.075, s * (face + 0.003)], {
+      round: true,
+      turn: [Math.PI / 2, 0, 0],
+    }),
+    box([0.007, 0.018, 0.002], ink, [x, y - 0.077, s * (face + 0.0065)], false),
+  ]);
+}
 export const door = (
   p: V,
   yaw: number,
   w: number,
   h: number,
   limit = Math.PI / 2,
+  {
+    color = "#8a6045",
+    fittings = steel,
+    grooves = 0,
+    handleHeight = 1.05,
+  }: DoorStyle = {},
 ): Item => ({
   ...item(
     "door",
     "Door",
     p,
     [
-      { ...box([w, h, 0.044], "#8a6045", [w / 2, h / 2, 0]), surface: "wood" },
-      ...[-1, 1].flatMap((side) => [
-        ...Array.from({ length: 5 }, (_, i) =>
+      {
+        ...box([w, h, 0.04], color, [w / 2, h / 2, 0]),
+        surface: "wood",
+        radius: 0.002,
+      },
+      ...[-1, 1].flatMap((side) =>
+        Array.from({ length: grooves }, (_, i) =>
           box(
             [w - 0.035, 0.005, 0.002],
             "#422e23",
-            [w / 2, (h * (i + 1)) / 6, side * 0.022],
+            [w / 2, (h * (i + 1)) / (grooves + 1), side * 0.02],
             false,
           ),
         ),
-        box([0.055, 0.18, 0.012], ink, [w - 0.08, 1, side * 0.027], false),
-      ]),
-      box([0.16, 0.038, 0.16], ink, [w - 0.13, 1, 0], false),
+      ),
+      ...lever(w - 0.065, handleHeight, 0.02, fittings),
     ],
     "Architecture",
     yaw,
@@ -128,9 +188,17 @@ export const door = (
 export const windowParts = (w: number, h: number) => [
   ...frame(w, h, 0.09),
   box([w, 0.05, 0.1], oak),
-  box([0.045, h, 0.09], white, [0, h / 2, 0]),
+  box([0.045, h - 0.106, 0.088], white, [0, h / 2, 0]),
   box([w + 0.12, 0.055, 0.3], white),
-  { ...box([w, h, 0.016], "#9fbac8", [0, h / 2, 0]), surface: "sky" as const },
+  // The picture sits behind the pane, so the glass can reflect the room.
+  {
+    ...box([w, h, 0.008], "#9fbac8", [0, h / 2, -0.036]),
+    surface: "sky" as const,
+  },
+  {
+    ...box([w - 0.1, h - 0.1, 0.012], "#dcebea", [0, h / 2, 0.01], false),
+    surface: "glass" as const,
+  },
   ...[-1, 1].map((side) => ({
     ...box(
       [0.32, h + 0.22, 0.085],
@@ -160,7 +228,7 @@ export const cabinet = (p: V, w: number): Item =>
       ),
       box([w, 0.05, 0.5], oak, [0, 0.79, 0]),
       ...[-1, 1].map((s) =>
-        box([0.04, 0.23, 0.5], oak, [(s * (w - 0.04)) / 2, 0.65, 0]),
+        box([0.04, 0.23, 0.5], oak, [(s * (w - 0.04)) / 2, 0.655, 0]),
       ),
     ],
     "Furniture",
@@ -191,15 +259,57 @@ export const fixture = (p: V, power: number): Item => ({
   light: power,
   cut: [0, 1, 0],
 });
+// Centre distance of neighbouring boxes in one frame.
+export const boxPitch = 0.071;
+// Vertical frame. The first box is the lowest and sits at the item origin.
+export const plate = (boxes = 1): Part => ({
+  ...box(
+    [0.081, 0.081 + (boxes - 1) * boxPitch, 0.01],
+    "#f4f3ee",
+    [0, ((boxes - 1) * boxPitch) / 2, 0.005],
+    false,
+  ),
+  surface: "ceramic",
+  radius: 0.004,
+});
+export const rocker = (): Part[] => [
+  { ...box([0.057, 0.057, 0.006], "#d8d7d2", [0, 0, 0.011], false) },
+  {
+    ...box([0.055, 0.055, 0.008], "#f8f7f3", [0, 0, 0.0145], false),
+    surface: "ceramic",
+    radius: 0.002,
+    turn: [0.07, 0, 0],
+  },
+];
+export const socketInsert = (): Part[] => {
+  const disc = (d: number, t: number, color: string, z: number): Part => ({
+    ...box([d, t, d], color, [0, 0, z], false),
+    round: true,
+    turn: [Math.PI / 2, 0, 0],
+  });
+  return [
+    {
+      ...box([0.055, 0.055, 0.004], "#f8f7f3", [0, 0, 0.0115], false),
+      surface: "ceramic",
+      radius: 0.0018,
+    },
+    disc(0.043, 0.001, "#a9a8a3", 0.0138),
+    disc(0.039, 0.001, "#e2e1dc", 0.0145),
+    ...[-1, 1].flatMap((s) => [
+      {
+        ...disc(0.0055, 0.001, "#1b1b1b", 0.0153),
+        offset: [s * 0.0095, 0, 0.0153] as V,
+      },
+      metal(steel, [0.006, 0.004, 0.003], [0, s * 0.0175, 0.0155]),
+    ]),
+  ];
+};
 export const electrical = (p: V, yaw: number, isSwitch: boolean): Item => ({
   ...item(
     isSwitch ? "switch" : "socket",
     isSwitch ? "Light switch" : "Socket",
     p,
-    [
-      box([0.14, 0.14, 0.025], white, [0, 0, 0], false),
-      box([0.095, 0.095, 0.03], ink, [0, 0, 0.018], false),
-    ],
+    [plate(), ...(isSwitch ? rocker() : socketInsert())],
     "Electrical",
     yaw,
   ),

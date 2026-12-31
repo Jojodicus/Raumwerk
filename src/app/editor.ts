@@ -1,7 +1,13 @@
 import { el, panel } from "./ui";
-import { effective, fork, parse, type State } from "../persistence/state";
+import {
+  effective,
+  fork,
+  parse,
+  type Action,
+  type State,
+} from "../persistence/state";
 import type { Entity } from "../rendering/entities";
-import type { V } from "../core/model";
+import { swingsTowards, type V } from "../core/model";
 import { save, glb } from "./export";
 import { Box3, Vector3, Mesh, type Group } from "three";
 import { apartment } from "../rooms/assembly";
@@ -76,21 +82,34 @@ export function editor(
       el("file").value = "";
     }
   };
-  function toggle(e?: Entity) {
+  const current = (e: Entity) =>
+    state.variants[state.active].actions[e.id] ?? e.item.action === "switch";
+  // A two-way door opens away from the viewer. Without one it steps through
+  // closed, one side and the other side.
+  function toggle(e?: Entity, viewer?: Vector3) {
     if (!e?.item.action) return;
+    const on = current(e);
+    let next: Action = !on;
+    if (e.item.swing === "both") {
+      if (viewer)
+        next =
+          !on &&
+          (swingsTowards(e.item, e.g.worldToLocal(viewer).toArray())
+            ? "back"
+            : true);
+      else if (on === true) next = "back";
+    }
     change((s) => {
-      const a = s.variants[s.active].actions;
-      a[e.id] = !(a[e.id] ?? e.item.action === "switch");
+      s.variants[s.active].actions[e.id] = next;
     });
   }
-  function promptFor(e: Entity) {
-    const on =
-      state.variants[state.active].actions[e.id] ?? e.item.action === "switch";
-    return e.item.action === "switch"
-      ? on
-        ? "Turn off light"
-        : "Turn on light"
-      : (on ? "Close " : "Open ") + e.item.name.toLowerCase();
+  function promptFor(e: Entity, viewing = false) {
+    const on = current(e);
+    if (e.item.action === "switch")
+      return on ? "Turn off light" : "Turn on light";
+    if (e.item.swing === "both" && on === true && !viewing)
+      return "Swing to the other side";
+    return (on ? "Close " : "Open ") + e.item.name.toLowerCase();
   }
   function translate(e: Entity, dx: number, dz: number) {
     const yaw = apartment.find((a) => a.room.id === e.room.id)!.pose.yaw;
