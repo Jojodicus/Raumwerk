@@ -129,3 +129,10 @@ export function geometry(b: Part, layer?: string): T.BufferGeometry {
       : new T.BoxGeometry(x, y, z);
   return grain ? project(g, b, grain) : g;
 }
+
+// Keep polygonal outlines and continue the boards across adjoining floor parts.
+export function projectBoards(g: T.BufferGeometry, offset: V) {
+  const { position, uv } = g.attributes;
+  for (let i = 0; i < position.count; i++)
+    uv.setXY(i, position.getX(i) + offset[0], position.getZ(i) + offset[2]);
+}

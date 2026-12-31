@@ -1,5 +1,7 @@
 import { test, expect } from "vitest";
 import {
+  attachedPose,
+  canEdit,
   align,
   transform,
   motion,
@@ -116,4 +118,91 @@ import { checkBudget } from "../scripts/agents";
 test("agent guidance budgets count shared text across files", () => {
   expect(checkBudget("example", ["a b", "c"], 3)).toBe(3);
   expect(() => checkBudget("example", ["a b", "c"], 2)).toThrow(/example/);
+});
+test("an extending leaf slides clear before lifting and follows the saved target", () => {
+  const leaf = {
+    ...lounge().items[0],
+    p: [1, 0, 0] as [number, number, number],
+    yaw: 0,
+    extension: {
+      table: "table",
+      shift: [-0.5, 0, 0] as [number, number, number],
+      lift: 0.05,
+    },
+  };
+  expect(motion(leaf, 0.4).p).toEqual([0.75, 0, 0]);
+  expect(motion(leaf, 0.8).p).toEqual([0.5, 0, 0]);
+  const state = initial();
+  fork(state, "Dinner");
+  state.variants[1].actions["living/table"] = true;
+  const restored = parse(JSON.stringify(state));
+  expect(
+    restored.variants.map(
+      (v) => motion(leaf, Number(v.actions["living/table"] ?? false)).p,
+    ),
+  ).toEqual([
+    [1, 0, 0],
+    [0.5, 0.05, 0],
+  ]);
+});
+test("resized furniture changes its collider and releases it on removal", async () => {
+  const sim = await physics();
+  try {
+    const { box } = await import("../src/components/kit");
+    const sync = sim.add(box([1, 0.5, 1], "#ffffff", [0.5, 0.25, 0]));
+    const pose = { p: [0, 0, 0] as [number, number, number], yaw: 0 };
+    const hit = () => {
+      sim.world.step();
+      return sim.world.colliders
+        .getAll()
+        .some((c) => c.containsPoint({ x: 1.75, y: 0.25, z: 0 }));
+    };
+    sync(pose, true, [2, 1, 1]);
+    expect(hit()).toBe(true);
+    sync(pose, true);
+    expect(hit()).toBe(false);
+    sync.dispose();
+    expect(sim.world.colliders.len()).toBe(1);
+  } finally {
+    sim.world.free();
+  }
+});
+test("furniture can be placed by default and drawers need a case", () => {
+  const r = lounge();
+  const drawer = r.items.find((i) => i.action === "drawer")!;
+  expect(drawer.parent).toBe("cabinet");
+  delete drawer.parent;
+  expect(() => validate(r)).toThrow(/drawer/i);
+});
+test("layout policy works for imported items without an explicit edit flag", () => {
+  const r = lounge();
+  for (const i of apartment.flatMap((a) => a.room.items)) {
+    if (["Furniture", "Lighting", "Decoration"].includes(i.layer) && !i.parent)
+      expect(canEdit(i), i.id).toBe(true);
+  }
+  const cabinet = r.items.find((i) => i.id === "cabinet")!;
+  expect(canEdit(cabinet)).toBe(true);
+  expect(canEdit(r.items.find((i) => i.id === "floor")!)).toBe(false);
+  const plant = r.items.find((i) => i.id === "plant")!;
+  plant.editable = false;
+  expect(() => validate(r)).toThrow(/fixed furnishing/);
+  plant.fixedReason = "Part of the wall";
+  validate(r);
+});
+test("drawer follows a rotated and resized cabinet while retaining its own travel", () => {
+  const r = lounge();
+  const drawer = r.items.find((i) => i.action === "drawer")!;
+  const base = r.items.find((i) => i.id === drawer.parent)!;
+  for (const t of [0, 0.5, 1]) {
+    const placed = attachedPose(
+      motion(drawer, t),
+      base,
+      { p: [2, 0, 1], yaw: Math.PI / 2 },
+      [1.2, 1.1, 1.5],
+    );
+    expect(placed.p[0]).toBeCloseTo(2 + t * 0.38 * 1.5);
+    expect(placed.p[1]).toBeCloseTo(0.65 * 1.1);
+    expect(placed.p[2]).toBeCloseTo(1);
+    expect(placed.yaw).toBeCloseTo(Math.PI / 2);
+  }
 });

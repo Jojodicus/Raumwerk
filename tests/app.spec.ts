@@ -26,7 +26,7 @@ test("walk through opening and persist", async ({ page: p }) => {
   await expect(p.locator("#use")).toBeHidden();
 });
 test("inspection, switch, editing and export", async ({ page: p }) => {
-  await p.click("#inspect");
+  await p.click("#info");
   await p.check("#collisions");
   await p.click("#plan");
   await p.click("#top");
@@ -34,7 +34,7 @@ test("inspection, switch, editing and export", async ({ page: p }) => {
   await p.mouse.click(313, 370);
   await expect(p.locator("#heading")).toHaveText("Coffee table");
   await p.fill("#px", "2.3");
-  await p.click("#edit button");
+  await p.click("#apply");
   await expect(p.locator("#where")).toHaveText("Draft");
   await p.click("#undo");
   await expect(p.locator("#where")).toHaveText("Original");
@@ -92,10 +92,11 @@ test("mobile", async ({ browser }) => {
 });
 
 test("editable JSON restores the saved plan", async ({ page: p }) => {
+  await p.click("#plan");
   await p.click("#top");
   await p.mouse.click(313, 370);
   await p.fill("#px", "2.3");
-  await p.click("#edit button");
+  await p.click("#apply");
   await p.click("#files");
   const download = p.waitForEvent("download");
   await p.click("#json");
@@ -127,6 +128,7 @@ test("drawer reverses from the walking view", async ({ page: p }) => {
 test("drag furniture and undo without leaving the plan", async ({
   page: p,
 }) => {
+  await p.click("#plan");
   await p.click("#top");
   await p.mouse.move(313, 370);
   await p.mouse.down();
@@ -220,6 +222,7 @@ test("note edits stay in their layout when navigating", async ({ page: p }) => {
   await expect(p.locator("#edit")).toBeHidden();
 });
 test("locate overlapping notes and guard layout undo", async ({ page: p }) => {
+  await p.click("#plan");
   await p.click("#top");
   await p.mouse.click(313, 370);
   await p.click("#apply");
@@ -296,4 +299,101 @@ test("a still scene is not redrawn", async ({ page: p }) => {
   await p.mouse.move(500, 400);
   await p.mouse.wheel(0, 200);
   await expect.poll(draws).toBeGreaterThan(before);
+});
+test("view is locked and edit previews are reversible", async ({ page: p }) => {
+  await p.click("#top");
+  await p.mouse.click(313, 370);
+  await expect(p.locator("#edit")).toBeHidden();
+  await expect(p.locator("#add")).toHaveCount(0);
+  await p.click("#editMode");
+  const width = await p.inputValue("#width");
+  await p.click("#larger");
+  await p.click("#smaller");
+  await expect(p.locator("#width")).toHaveValue(width);
+  await p.click("#smaller");
+  await p.click("#larger");
+  await expect(p.locator("#width")).toHaveValue(width);
+  await p.locator("#turn").evaluate((el) => {
+    (el as HTMLInputElement).value = "2";
+    el.dispatchEvent(new Event("input"));
+  });
+  await expect(p.locator("#angle")).toHaveValue("0");
+  await p.selectOption("#finish", "#526e65");
+  await expect(p.locator("#where")).toHaveText("Original");
+  await p.click("#cancelEdit");
+  await expect(p.locator("#finish")).toHaveValue("");
+  await p.fill("#width", "160");
+  await p.click("#turnRight");
+  await p.selectOption("#finish", "#526e65");
+  await p.click("#apply");
+  await p.screenshot({ path: "test-results/edit.png" });
+  await expect(p.locator("#where")).toHaveText("Draft");
+  await p.click("#plan");
+  await expect(p.locator("#edit")).toBeHidden();
+  await p.click("#editMode");
+  await p.click("#restoreFinish");
+  await expect(p.locator("#width")).toHaveValue("160");
+  await expect(p.locator("#angle")).toHaveValue("90");
+  await expect(p.locator("#finish")).toHaveValue("");
+  await p.click("#remove");
+  await expect(p.locator("#panel")).toBeHidden();
+  await p.click("#undo");
+  await p.reload();
+  await p.click("#top");
+  await p.mouse.click(313, 370);
+  await expect(p.locator("#edit")).toBeHidden();
+  await p.click("#editMode");
+  await expect(p.locator("#width")).toHaveValue("160");
+});
+test("save and place another pin without opening the journal again", async ({
+  page: p,
+}) => {
+  await p.click("#top");
+  await p.click("#notes");
+  await p.click("#newNote");
+  await p.mouse.click(313, 370);
+  await p.fill("#comment", "One");
+  await expect(p.locator("#saveNext")).toBeVisible();
+  await p.click("#saveNext");
+  await p.mouse.click(410, 330);
+  await expect(p.locator("#comment")).toHaveValue("");
+  await p.fill("#comment", "Two");
+  await p.click("#saveNote");
+  await expect(p.locator("#entries button")).toHaveCount(2);
+  await expect(p.locator("#newNote")).toBeVisible();
+});
+test("mobile view requires editing to be unlocked", async ({ page: p }) => {
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.click("#top");
+  await p.mouse.click(117, 422);
+  await expect(p.locator("#edit")).toBeHidden();
+  await p.click("#editMode");
+  await p.click("#larger");
+  await p.click("#turnLeft");
+  await expect(p.locator("#angle")).toHaveValue("-90");
+  await p.click("#apply");
+  await p.screenshot({ path: "test-results/mobile-edit.png" });
+  await p.click("#plan");
+  await expect(p.locator("#edit")).toBeHidden();
+});
+test("addressed pins leave the view, retain numbers and can reopen", async ({
+  page: p,
+}) => {
+  await p.click("#top");
+  await p.click("#notes");
+  await p.click("#newNote");
+  for (const [index, text] of ["first", "second"].entries()) {
+    await p.mouse.click(313 + index * 100, 370);
+    await p.fill("#comment", text);
+    await p.click(index ? "#saveNote" : "#saveNext");
+  }
+  await p.locator("#entries button").first().click();
+  await p.click("#resolve");
+  await expect(p.locator("#pins button")).toHaveText("2");
+  await p.reload();
+  await p.click("#notes");
+  await p.click("#archiveCount");
+  await p.locator("#resolvedEntries button").click();
+  await p.click("#resolve");
+  await expect(p.locator("#entries button")).toHaveCount(2);
 });

@@ -97,7 +97,12 @@ export type Item = Pose & {
   name: string;
   layer: Layer;
   parts: Part[];
-  action?: "door" | "drawer" | "switch";
+  action?: "door" | "drawer" | "switch" | "extend";
+  // Room-local controller for parts and seats of an extending table.
+  extension?: { table: string; shift?: V; guest?: boolean; lift?: number };
+  initiallyExtended?: boolean;
+  // Rigid connection to another furnishing in this room.
+  parent?: string;
   limit?: number;
   // The leaf passes through its frame and opens to either side.
   swing?: "both";
@@ -106,7 +111,32 @@ export type Item = Pose & {
   daylight?: { p: V; power: number };
   cut?: V;
   editable?: boolean;
+  fixedReason?: string;
 };
+const furnishing = (i: Item) =>
+  i.layer === "Furniture" || i.layer === "Decoration" || i.layer === "Lighting";
+export function canEdit(i: Item) {
+  return (
+    !i.parent &&
+    !(i.extension && i.action === "extend") &&
+    !i.fixedReason &&
+    (i.editable ?? furnishing(i))
+  );
+}
+// Carry a closed or moving component through its owner's layout transform.
+export function attachedPose(
+  local: Pose,
+  base: Pose,
+  placed: Pose,
+  scale: V = [1, 1, 1],
+): Pose {
+  const delta = local.p.map((n, k) => n - base.p[k]) as V;
+  const relative = transform({ p: [0, 0, 0], yaw: -base.yaw }, delta);
+  return {
+    p: transform(placed, relative.map((n, k) => n * scale[k]) as V),
+    yaw: local.yaw + placed.yaw - base.yaw,
+  };
+}
 export type Link = {
   kind: "power" | "ethernet" | "fiber" | "heating" | "water" | "drain";
   from: string;
@@ -124,6 +154,9 @@ export type Room = {
   unknowns: string[];
 };
 export type Project = {
+  // Offer a revised model as a separate layout for a matching handoff.
+  revision?: { name: string; from: Record<string, V> };
+  noteReviews?: Record<string, { addressed: boolean; summary: string }>;
   title: string;
   badge: string;
   // Browser storage key. Every project needs its own.
@@ -153,6 +186,16 @@ function convex(o: [number, number][]) {
   return turns.every((t) => t > -1e-9) || turns.every((t) => t < 1e-9);
 }
 export function motion(item: Item, t: number): Pose {
+  if (item.extension) {
+    const { shift = [0, 0, 0], lift = 0 } = item.extension;
+    const slide = Math.min(1, Math.max(0, t) * (lift ? 1.25 : 1));
+    const p = transform(item, [
+      shift[0] * slide,
+      shift[1] * slide + lift * Math.max(0, Math.min(1, 5 * t - 4)),
+      shift[2] * slide,
+    ]);
+    return { p, yaw: item.yaw };
+  }
   const travel =
     (item.limit ?? 0) *
     Math.min(1, Math.max(item.swing === "both" ? -1 : 0, t));
@@ -194,6 +237,25 @@ export function validate(r: Room) {
           ((b.outline?.length ?? 0) < 3 || (b.solid && !convex(b.outline!))))
       )
         throw Error(i.id);
+  for (const i of r.items) {
+    const owner = i.parent ?? i.extension?.table;
+    if (i.action === "drawer" && !i.parent)
+      throw Error("Drawer needs a case: " + i.id);
+    if (i.parent && i.extension) throw Error("Ambiguous owner: " + i.id);
+    if (
+      owner &&
+      !r.items.some(
+        (p) =>
+          p.id === owner &&
+          canEdit(p) &&
+          !p.extension &&
+          (!i.extension || p.action === "extend"),
+      )
+    )
+      throw Error("Missing editable owner for " + i.id);
+    if (furnishing(i) && !owner && !canEdit(i) && !i.fixedReason?.trim())
+      throw Error("Explain fixed furnishing: " + i.id);
+  }
   for (const l of r.links)
     if (![l.from, l.to].every((id) => r.items.some((i) => i.id === id)))
       throw Error("Missing endpoint");

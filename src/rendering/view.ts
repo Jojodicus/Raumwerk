@@ -101,18 +101,19 @@ export function view(
     plane.userData.transient = true;
     return plane;
   }
-  let fit = 1;
+  let footprint: [number, number] | undefined;
   function resize() {
     const a = innerWidth / innerHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio, compact ? 1.35 : 2));
     renderer.setSize(innerWidth, innerHeight);
     eye.aspect = orbit.aspect = a;
     const h = Math.max(3, 4.9 / a, deep * 1.3, (across + 0.6) / a);
-    fit = h / Math.max(3, 4.9 / a);
+
     Object.assign(top, { left: -h * a, right: h * a, top: h, bottom: -h });
     for (const c of [eye, orbit, top]) c.updateProjectionMatrix();
   }
-  function preset(x = focus.x, z = focus.z, isolated = false) {
+  function preset(x = focus.x, z = focus.z, isolated?: [number, number]) {
+    footprint = isolated;
     controls.target.set(x, 0.85, z);
     orbit.position
       .copy(controls.target)
@@ -126,7 +127,14 @@ export function view(
             ),
         ),
       );
-    top.zoom = isolated ? Math.min(1.7 * fit, top.top / 2.7) : 1;
+    // Reserve room for the wall thickness and fixed header and tools.
+    top.zoom = isolated
+      ? Math.min(
+          (1.84 * top.right) / (isolated[0] + 0.65),
+          (2 * top.top * Math.max(0.45, 1 - 245 / innerHeight)) /
+            (isolated[1] + 0.65),
+        )
+      : 1;
     top.updateProjectionMatrix();
     top.position.set(x, 14, z);
     top.up.set(0, 0, -1);
@@ -139,11 +147,7 @@ export function view(
   addEventListener("resize", () => {
     resize();
     if (document.activeElement?.matches("input,textarea")) return;
-    preset(
-      controls.target.x,
-      controls.target.z,
-      !!document.querySelector<HTMLSelectElement>("#room")?.value,
-    );
+    preset(controls.target.x, controls.target.z, footprint);
   });
   addEventListener("pagehide", (e) => {
     if (e.persisted) return;

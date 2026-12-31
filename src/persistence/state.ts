@@ -1,5 +1,7 @@
+import { canEdit } from "../core/model.ts";
+import { kinds } from "../components/catalog.ts";
 import { z } from "zod";
-import type { Item } from "../core/model.ts";
+import type { Item, Project } from "../core/model.ts";
 const num = z.number().min(-100).max(100);
 const point = z.strictObject({
   room: z.string(),
@@ -13,6 +15,7 @@ const note = z.strictObject({
   start: point,
   end: point.optional(),
   text: z.string(),
+  resolved: z.boolean().optional(),
   photos: z.array(
     z.string().regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/),
   ),
@@ -28,11 +31,29 @@ const variant = z.strictObject({
   notes: z.array(note).default([]),
   name: z.string().trim().min(1).max(48),
   actions: z.record(z.string(), action),
+  additions: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^[^/]+\/added-[a-f0-9-]+$/),
+        kind: z.enum(kinds),
+        p: z.tuple([num, num, num]),
+      }),
+    )
+    .max(500)
+    .optional(),
+  removed: z.array(z.string()).optional(),
   edits: z.record(
     z.string(),
     z.strictObject({
       p: z.tuple([num, num, num]),
       yaw: num,
+      scale: z
+        .tuple([
+          z.number().positive().max(100),
+          z.number().positive().max(100),
+          z.number().positive().max(100),
+        ])
+        .optional(),
       color: z
         .string()
         .regex(/^#[0-9a-f]{6}$/i)
@@ -70,5 +91,23 @@ export function powered(
     .every((l) => !!(actions[prefix + l.from] ?? true));
 }
 export function effective(i: Item, id: string, s: State) {
-  return i.editable ? { ...i, ...s.variants[s.active].edits[id] } : i;
+  return canEdit(i) ? { ...i, ...s.variants[s.active].edits[id] } : i;
+}
+
+// Keep the handoff intact. Only release the placements that were revised.
+export function reviewedLayout(s: State, project: Project) {
+  const r = project.revision;
+  if (!r || s.variants.some((v) => v.name === r.name)) return s;
+  const edits = s.variants[s.active].edits;
+  if (
+    !Object.entries(r.from).every(([id, p]) =>
+      p.every((n, k) => edits[id]?.p[k] === n),
+    )
+  )
+    return s;
+  const next = structuredClone(s);
+  fork(next, r.name);
+  for (const id of Object.keys(r.from))
+    delete next.variants[next.active].edits[id];
+  return next;
 }

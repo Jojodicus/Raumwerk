@@ -1,7 +1,7 @@
 # Current state
 
-Two synthetic rooms demonstrate furniture layouts, walk-throughs, inspection, pinned photos, measurements and private JSON handoff. [Start here](../start.md) or [choose a prompt](../prompts.md). GLB preview is local and uncalibrated. For real reconstruction start with private scale controls and the [measurement rules](../modeling/measurements.md).
+[Start here](../start.md) or see the [planner](../planner.md). View locks furniture. Edit layout enables dragging and previews changes. Explore ignores planning filters. Addressed pins remain in the journal. Measurements survive camera changes.
 
-Planning filters stay out of Explore. Switching camera preserves active measurements. Saved notes mark captured locations even after furniture moves. The demo has no automatic reconstruction or device sync. Keep real inventories and geometry private. `pnpm workspace` starts an ignored project for `pnpm dev:private` with separate storage. Model checks report overlaps and clashes of unrotated boxes in the closed state. See [client boundaries](../architecture/overview.md). Projects hold any number of rooms, joined by named openings and checked for closure. Walls and ceilings may slope.
+The two-room demo uses synthetic dimensions. Use `pnpm workspace` and `pnpm dev:private` for private storage. GLB preview is uncalibrated. Reconstruction needs [scale controls](../modeling/measurements.md). No automatic reconstruction or sync. Base checks cover closed axis-aligned boxes.
 
-Chromium review covers 1100 × 740 desktop and emulated touch at 390 × 844 and 844 × 390. Pin labels now separate from their anchors and the portrait panel shifts the view upward. Physical phone performance is unverified. The large bundle includes Rapier WASM. See [next milestones](roadmap.md).
+Chromium review covers 1100 × 740 and emulated 390 × 844 and 844 × 390. Physical phones remain unverified. See [milestones](roadmap.md).

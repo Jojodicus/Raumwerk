@@ -1,8 +1,16 @@
+import { furniture } from "../components/catalog";
 import { finishes } from "./finishes";
+import { projectBoards } from "./geometry";
 import { parquet } from "./parquet";
 import * as T from "three";
 import { apartment } from "../rooms/assembly";
-import { motion, transform, type Item } from "../core/model";
+import {
+  attachedPose,
+  canEdit,
+  motion,
+  transform,
+  type Item,
+} from "../core/model";
 import { effective, powered, type State } from "../persistence/state";
 import type { physics } from "../physics/world";
 import type { view } from "./view";
@@ -32,74 +40,142 @@ export function entities(
   sim: Awaited<ReturnType<typeof physics>>,
 ) {
   const finish = finishes(v.fast);
-  return apartment.flatMap(({ room, pose }) => {
+  let boards: ReturnType<typeof parquet> | undefined;
+  function create(
+    { room, pose }: (typeof apartment)[number],
+    item: Item,
+    added = false,
+  ) {
     const prefix = room.id + "/";
-    return room.items.map((item) => {
-      const id = prefix + item.id,
-        g = new T.Group();
-      g.name = id;
-      v.model.add(g);
-      const parts = item.parts.map((b) => {
-        const mesh = v.mesh(b, item.layer);
-        mesh.material = finish(b, b.color);
-        if (item.id === "floor" && b.surface === "wood") {
-          // Boards are laid out over the whole face.
-          mesh.geometry.dispose();
-          mesh.geometry = new T.BoxGeometry(...b.size);
-          mesh.material = parquet(b.size[0], b.size[2]);
-        }
-        mesh.name = id;
-        g.add(mesh);
-        return {
-          mesh,
-          b,
-          sync: b.solid ? sim.add(b, !!item.action, room.id) : null,
-        };
-      });
-      const light = item.light ? lamp(item.light) : null;
-      if (light) {
-        light.castShadow = v.fast;
-        g.add(light);
+
+    const id = prefix + item.id,
+      g = new T.Group();
+    g.name = id;
+    v.model.add(g);
+    const link = item.extension;
+    const parent = link?.table ?? item.parent;
+    const control = parent ? room.items.find((t) => t.id === parent)! : item;
+    const controlId = prefix + control.id;
+    const parts = item.parts.map((b) => {
+      const mesh = v.mesh(b, item.layer);
+      mesh.material = finish(b, b.color);
+      if (item.id === "floor" && b.surface === "wood") {
+        projectBoards(mesh.geometry, b.offset);
+        mesh.material = boards ??= parquet(1, 1);
       }
-      const daylight = item.daylight && windowLight(item.daylight);
-      if (daylight) g.add(daylight, daylight.target);
-      let progress = 0;
-      let previous: State | undefined;
-      function sync(s: State, dt: number) {
-        if (previous === s && Number.isInteger(progress)) return;
-        previous = s;
-        const variant = s.variants[s.active],
-          i = effective(item, id, s);
-        const on = variant.actions[id] ?? item.action === "switch";
-        progress = T.MathUtils.clamp(
-          on === "back" ? -1 : Number(on),
-          progress - dt * 1.35,
-          progress + dt * 1.35,
-        );
-        const amount = Math.abs(progress);
-        const local = motion(
-          i,
-          Math.sign(progress) * amount * amount * (3 - 2 * amount),
-        );
-        const world = {
-          p: transform(pose, local.p),
-          yaw: pose.yaw + local.yaw,
-        };
-        g.position.set(...world.p);
-        g.rotation.y = world.yaw;
-        const lit = powered(room.links, item.id, variant.actions, prefix);
-        if (light) light.intensity = lit ? item.light! : 0;
-        for (const { mesh, b, sync } of parts) {
-          if (item.id !== "floor" || b.surface !== "wood")
-            mesh.material = finish(
-              b.surface === "glow" && !lit ? { ...b, surface: "ceramic" } : b,
-              variant.edits[id]?.color ?? b.color,
-            );
-          sync?.(world, true);
-        }
-      }
-      return { g, item, id, room, sync, light: !!item.light };
+      mesh.name = id;
+      g.add(mesh);
+      return {
+        mesh,
+        b,
+        sync: b.solid
+          ? sim.add(b, !!(item.action || control.action), room.id)
+          : null,
+      };
     });
-  });
+    const light = item.light ? lamp(item.light) : null;
+    if (light) {
+      light.castShadow = v.fast;
+      g.add(light);
+    }
+    const daylight = item.daylight && windowLight(item.daylight);
+    if (daylight) g.add(daylight, daylight.target);
+    let progress = 0;
+    let previous: State | undefined;
+    function sync(s: State, dt: number) {
+      if (previous === s && Number.isInteger(progress)) return;
+      previous = s;
+      const variant = s.variants[s.active],
+        i = effective(item, id, s);
+      const removed = !!(
+        (canEdit(item) && variant.removed?.includes(id)) ||
+        (parent && variant.removed?.includes(controlId))
+      );
+      g.userData.transient = removed;
+      const ownerScale = variant.edits[controlId]?.scale;
+      const scale =
+        item.action === "extend" || item.parent
+          ? ownerScale
+          : canEdit(item)
+            ? variant.edits[id]?.scale
+            : undefined;
+      g.scale.set(...(scale ?? ([1, 1, 1] as const)));
+      const on =
+        variant.actions[item.parent ? id : controlId] ??
+        (control.initiallyExtended || control.action === "switch");
+      progress = T.MathUtils.clamp(
+        on === "back" ? -1 : Number(on),
+        progress - dt * 1.35,
+        progress + dt * 1.35,
+      );
+      const amount = Math.abs(progress);
+      let local = motion(
+        i,
+        Math.sign(progress) * amount * amount * (3 - 2 * amount),
+      );
+      if (parent)
+        local = attachedPose(
+          local,
+          control,
+          effective(control, controlId, s),
+          ownerScale,
+        );
+      const enabled = !link?.guest || amount >= 0.85;
+      const world = {
+        p: transform(pose, local.p),
+        yaw: pose.yaw + local.yaw,
+      };
+      g.position.set(...world.p);
+      g.rotation.y = world.yaw;
+      const lit = powered(room.links, item.id, variant.actions, prefix);
+      if (light) light.intensity = lit ? item.light! : 0;
+      for (const { mesh, b, sync } of parts) {
+        if (item.id !== "floor" || b.surface !== "wood")
+          mesh.material = finish(
+            b.surface === "glow" && !lit ? { ...b, surface: "ceramic" } : b,
+            variant.edits[
+              item.action === "extend" || item.parent ? controlId : id
+            ]?.color ?? b.color,
+          );
+        if (link?.guest) {
+          mesh.visible = enabled;
+          mesh.userData.transient = !enabled;
+        }
+        sync?.(world, enabled && !removed, scale);
+      }
+    }
+    function dispose() {
+      g.removeFromParent();
+      for (const { mesh, sync } of parts) {
+        mesh.geometry.dispose();
+        sync?.dispose();
+      }
+    }
+    return { g, item, id, room, sync, light: !!item.light, added, dispose };
+  }
+  const list = apartment.flatMap((a) => a.room.items.map((i) => create(a, i)));
+  const known = new Map<string, string>();
+  function ensure(s: State) {
+    const additions = s.variants[s.active].additions ?? [];
+    const signatures = new Map(additions.map((a) => [a.id, JSON.stringify(a)]));
+    for (let i = list.length - 1; i >= 0 && list[i].added; i--) {
+      const e = list[i];
+      if (signatures.get(e.id) !== known.get(e.id)) {
+        e.dispose();
+        list.splice(i, 1);
+        known.delete(e.id);
+      }
+    }
+    for (const a of additions) {
+      if (known.has(a.id)) continue;
+      const [room, id] = a.id.split("/");
+      const placed = apartment.find((p) => p.room.id === room);
+      if (!placed) continue;
+      list.push(create(placed, furniture(a.kind, id, a.p), true));
+      known.set(a.id, JSON.stringify(a));
+    }
+    return list;
+  }
+  return { list, ensure };
 }
-export type Entity = ReturnType<typeof entities>[number];
+export type Entity = ReturnType<typeof entities>["list"][number];

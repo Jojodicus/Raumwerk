@@ -77,7 +77,7 @@ export function bounce(
   lit.visible = glowing.visible = false;
   lit.frustumCulled = glowing.frustumCulled = false;
   scene.add(lit, glowing);
-  const boxes = new Map<T.Mesh, T.BufferGeometry>();
+  const boxes = new WeakMap<T.Mesh, T.BufferGeometry>();
   function solid(mesh: T.Mesh, color: T.Color, outlined: boolean) {
     if (outlined && !boxes.has(mesh)) {
       // Sloped walls keep their shape. Boxes would fill the room.
@@ -111,6 +111,8 @@ export function bounce(
           T.MeshStandardMaterial
         >;
         if (
+          g.userData.transient ||
+          mesh.userData.transient ||
           part.shape === "leaf" ||
           part.shape === "tube" ||
           part.surface === "glass" ||

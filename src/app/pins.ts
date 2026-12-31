@@ -8,14 +8,20 @@ export function midpoint(n: Note) {
 }
 
 // Move the labels when they overlap. Keep the leader dots at the captured points.
-export function pinLayer(open: (n: Note) => void) {
+export function pinLayer(
+  open: (n: Note) => void,
+  resolved: (n: Note) => boolean,
+) {
   const layer = el("pins");
-  let previous: Note[] | undefined, active: Note | undefined;
+  let previous: Note[] | undefined,
+    active: Note | undefined,
+    visible: Note[] = [];
   function rebuild(notes: Note[], draft?: Note) {
     previous = notes;
     active = draft;
+    visible = draft ? [draft] : notes.filter((n) => !resolved(n));
     layer.replaceChildren(
-      ...(draft ? [draft] : notes).map((n) => {
+      ...visible.map((n) => {
         const pin = document.createElement("button"),
           leader = document.createElement("i");
         pin.type = "button";
@@ -43,7 +49,7 @@ export function pinLayer(open: (n: Note) => void) {
     if (layer.hidden) return;
     if (notes !== previous || draft !== active) rebuild(notes, draft);
     const used: { x: number; y: number }[] = [];
-    (draft ? [draft] : notes).forEach((n, i) => {
+    visible.forEach((n, i) => {
       const p = midpoint(n).project(camera);
       const pin = layer.children[i] as HTMLButtonElement;
       const room = el("room").value;

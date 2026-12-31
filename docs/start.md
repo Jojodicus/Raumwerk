@@ -38,13 +38,13 @@ Then say:
 
 > Build my living room from my measurements.
 
-The page updates by itself. **Inspect** shows mistakes such as objects that run into each other.
+The page updates by itself. Open **View → Inspect model** to check the original layout for clashes.
 
 ## 4. Try ideas
 
 > Show me my living room with the look from my ideas folder.
 
-Or drag furniture yourself. [How the planner works](planner.md).
+Or select **Edit layout** and drag furniture. [How the planner works](planner.md).
 
 ## Good to know
 

@@ -1,3 +1,4 @@
+import { canEdit } from "../core/model";
 import { cm } from "./pins";
 import { anchor, notebook } from "./notes";
 import type { Anchor } from "../persistence/state";
@@ -24,7 +25,22 @@ export function gestures(
         .filter((e) => e.g.visible)
         .flatMap((e) => e.g.children.filter((c) => c.visible)),
     )[0];
-    return { hit, e: list.find((o) => o.id === hit?.object.name) };
+    const picked = list.find((o) => o.id === hit?.object.name);
+    const table = picked?.item.extension?.table;
+    if (picked?.item.parent && mode() === "plan" && !measuring && !placing)
+      return {
+        hit,
+        e: list.find(
+          (o) => o.room === picked.room && o.item.id === picked.item.parent,
+        ),
+      };
+    return {
+      hit,
+      e:
+        table && picked?.item.action === "extend"
+          ? list.find((o) => o.room === picked.room && o.item.id === table)
+          : picked,
+    };
   }
   const line = new T.Line(
     new T.BufferGeometry(),
@@ -93,7 +109,7 @@ export function gestures(
       if (
         !button ||
         button.closest("#annotation,dialog") ||
-        button.matches("#saveNote,#orbit,#top,#home,nav .active")
+        button.matches("#saveNote,#orbit,#top,#home,nav .active:not(#plan)")
       )
         return;
       if (!book.leave()) {
@@ -116,6 +132,7 @@ export function gestures(
         entity: Entity;
         plane: T.Plane;
         start: T.Vector3;
+        linked: { entity: Entity; origin: T.Vector3 }[];
         origin: T.Vector3;
         id: number;
       }
@@ -124,6 +141,8 @@ export function gestures(
   function cancel() {
     if (drag) {
       drag.entity.g.position.copy(drag.origin);
+      for (const child of drag.linked)
+        child.entity.g.position.copy(child.origin);
       drag = undefined;
     }
     canvas.style.cursor = "";
@@ -148,7 +167,9 @@ export function gestures(
         !placing &&
         !measuring &&
         mode() === "plan" &&
-        e?.item.editable &&
+        !edit.previewing &&
+        e &&
+        canEdit(e.item) &&
         hit
       ) {
         event.stopImmediatePropagation();
@@ -157,6 +178,14 @@ export function gestures(
           entity: e,
           plane: new T.Plane(new T.Vector3(0, 1, 0), -hit.point.y),
           start: hit.point,
+          linked: list
+            .filter(
+              (o) =>
+                o.room === e.room &&
+                (o.item.parent === e.item.id ||
+                  o.item.extension?.table === e.item.id),
+            )
+            .map((entity) => ({ entity, origin: entity.g.position.clone() })),
           origin: e.g.position.clone(),
           id: event.pointerId,
         };
@@ -177,8 +206,12 @@ export function gestures(
     );
     if (drag && moved && drag.id === ev.pointerId) {
       const point = ray.ray.intersectPlane(drag.plane, new T.Vector3());
-      if (point)
-        drag.entity.g.position.copy(drag.origin).add(point.sub(drag.start));
+      if (point) {
+        const d = point.sub(drag.start);
+        drag.entity.g.position.copy(drag.origin).add(d);
+        for (const child of drag.linked)
+          child.entity.g.position.copy(child.origin).add(d);
+      }
       canvas.style.cursor = "grabbing";
     } else if (measuring || placing) {
       canvas.style.cursor = "crosshair";
@@ -193,7 +226,7 @@ export function gestures(
     } else if (book.editing()) canvas.style.cursor = "";
     else
       canvas.style.cursor =
-        mode() === "plan" && e?.item.editable
+        mode() === "plan" && e && canEdit(e.item)
           ? "grab"
           : e?.item.action
             ? "pointer"
@@ -224,7 +257,7 @@ export function gestures(
     if (placing) return;
     if (!measuring)
       return edit.select(
-        mode() === "inspect" || e?.item.editable || e?.item.action
+        mode() === "inspect" || (e && canEdit(e.item)) || e?.item.action
           ? e
           : undefined,
       );

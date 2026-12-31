@@ -9,7 +9,7 @@ import { lights } from "../rendering/lights";
 import { physics, step } from "../physics/world";
 import { apartment, away, floors, roomAt } from "../rooms/assembly";
 import { project } from "#project";
-import { transform } from "../core/model";
+import { transform, canEdit } from "../core/model";
 import { audit, describe } from "../core/audit";
 import { el, hidden, panel } from "./ui";
 import { editor } from "./editor";
@@ -22,14 +22,14 @@ const canvas = document.querySelector("canvas")!,
     Math.max(...spread.map((p) => p[k])) - Math.min(...spread.map((p) => p[k])),
   v = view(canvas, project.focus, [side(0) / 2, side(1) / 2]),
   sim = await physics(project.start);
-const list = entities(v, sim),
-  edit = editor(v.model, await storage(project.storage)),
+const { list, ensure } = entities(v, sim),
+  edit = editor(v.model, await storage(project.storage), ensure),
   nearby = lights(v.renderer, list, v.sun),
   light = v.contact
     ? bounce(v.renderer, v.scene, list, edit.state, v.ambient, nearby)
     : undefined;
 if (light) nearby.add(light.grids);
-let mode = "plan",
+let mode = "inspect",
   camera: T.Camera = v.orbit,
   target: Entity | undefined;
 const walking = () => mode === "walk";
@@ -65,7 +65,7 @@ for (const { room, pose } of apartment) {
 }
 const findings = audit(apartment);
 function diagnostics() {
-  panel("diagnostics", "Model checks");
+  panel("diagnostics", "Base model checks");
   el("measurements").textContent = apartment
     .filter((a) => !el("room").value || el("room").value === a.room.id)
     .map(
@@ -92,22 +92,44 @@ function diagnostics() {
     .join("\n\n");
 }
 el("info").onclick = diagnostics;
+function fitPanel() {
+  if (walking()) return;
+  const sheet = !el("panel").hidden && innerWidth <= 760 && innerHeight > 520;
+  const c = camera === v.top ? v.top : v.orbit;
+  const shift = sheet ? Math.round(el("panel").offsetHeight * 0.5) : 0;
+  if (
+    shift &&
+    (!c.view?.enabled ||
+      c.view.offsetY !== shift ||
+      c.view.fullWidth !== innerWidth ||
+      c.view.fullHeight !== innerHeight)
+  )
+    c.setViewOffset(innerWidth, innerHeight, 0, shift, innerWidth, innerHeight);
+  else if (!shift && c.view?.enabled) c.clearViewOffset();
+}
 const tools = gestures(
   canvas,
   v,
   edit,
   list,
-  () => camera,
+  () => {
+    fitPanel();
+    return camera;
+  },
   () => mode,
 );
 const touch = matchMedia("(pointer:coarse)").matches;
 function focusRoom() {
-  const a = apartment.find((a) => a.room.id === el("room").value);
-  const floor = a?.room.items.find((i) => i.id === "floor");
-  if (a && floor) {
-    const [x, , z] = transform(a.pose, floor.p);
-    v.preset(x, z, true);
-  } else v.preset();
+  const f = floors.find((f) => f.room.id === el("room").value);
+  if (!f) return v.preset();
+  const points = f.outlines.flat();
+  const [x, z] = [0, 1].map((k) => {
+    const values = points.map((p) => p[k]);
+    const lo = Math.min(...values),
+      hi = Math.max(...values);
+    return { mid: (hi + lo) / 2, size: hi - lo };
+  });
+  v.preset(x.mid, z.mid, [x.size, z.size]);
 }
 let focused = "";
 el("room").onchange = () => {
@@ -121,7 +143,6 @@ el("room").onchange = () => {
   for (const marker of markers.children)
     marker.visible = !focused || marker.name === focused;
   edit.select();
-  if (mode === "inspect") diagnostics();
 };
 let planTop = false;
 function setMode(m: string, top = planTop) {
@@ -161,7 +182,9 @@ function setMode(m: string, top = planTop) {
     el("where").textContent = edit.state.variants[edit.state.active].name;
   }
 
-  if (m === "inspect" && changing) diagnostics();
+  el("plan").setAttribute("aria-pressed", String(m === "plan"));
+  el("editLabel").textContent = m === "plan" ? "Done editing" : "Edit layout";
+
   for (const id of ["walk", "plan", "inspect", "top", "orbit"])
     el(id).classList.toggle(
       "active",
@@ -170,7 +193,22 @@ function setMode(m: string, top = planTop) {
 }
 for (const id of ["plan", "inspect", "walk"])
   el(id).onclick = () => {
-    if (mode !== id) setMode(id);
+    const targetMode = id === "plan" && mode === "plan" ? "inspect" : id;
+    if (mode !== targetMode) {
+      const keep =
+        id !== "walk" &&
+        !walking() &&
+        !el("panel").hidden &&
+        !el("object").hidden
+          ? edit.selected
+          : undefined;
+      setMode(targetMode);
+      if (
+        keep &&
+        (targetMode === "inspect" || canEdit(keep.item) || keep.item.action)
+      )
+        edit.select(keep);
+    }
   };
 el("orbit").onclick = () => setMode(mode, false);
 el("top").onclick = () => setMode(mode, true);
@@ -205,7 +243,7 @@ if (light) {
   v.scene.environmentIntensity = 0.45;
   v.renderer.toneMappingExposure = 0.62;
 }
-setMode("plan");
+setMode("inspect");
 // The scene is redrawn only after input or when something in it changes.
 let fresh = 2,
   until = 0,
@@ -233,7 +271,7 @@ for (const type of [
   addEventListener(type, wake, { capture: true, passive: true });
 document.addEventListener("visibilitychange", wake);
 canvas.addEventListener("webglcontextrestored", wake);
-let seen = edit.state;
+let seen = edit.renderState;
 let last = performance.now(),
   acc = 0,
   frames = 0,
@@ -244,7 +282,7 @@ function frame(now: number) {
   acc += dt;
   const direction = controls.direction();
   while (acc >= step) {
-    for (const e of list) e.sync(edit.state, step);
+    for (const e of list) e.sync(edit.renderState, step);
     if (walking()) sim.move(direction.x, direction.y);
     else sim.world.step();
     acc -= step;
@@ -269,13 +307,21 @@ function frame(now: number) {
           new T.Vector3(...cut).dot(camera.position.clone().sub(g.position)) >
             0));
     g.visible =
+      !g.userData.transient &&
       (walking() || !hidden.has(item.layer)) &&
       (walking() || !el("room").value || el("room").value === room.id) &&
       (!sliced || !!light);
     if (light)
       for (const child of g.children)
-        if (child instanceof T.Mesh) child.visible = !sliced;
-    const pose = [g.visible, sliced, ...g.position, g.rotation.y].join();
+        if (child instanceof T.Mesh)
+          child.visible = !sliced || (mode === "plan" && canEdit(item));
+    const pose = [
+      g.visible,
+      sliced,
+      ...g.position,
+      g.rotation.y,
+      ...g.scale,
+    ].join();
     if (g.userData.pose !== pose) {
       g.userData.pose = pose;
       nearby.stir(g.position);
@@ -304,15 +350,16 @@ function frame(now: number) {
   ]
     .map((n) => n.toFixed(5))
     .join();
-  if (sight !== drawn || edit.state !== seen) wake();
+  if (sight !== drawn || edit.renderState !== seen) wake();
   const poses = list
     .map(({ g }) => [...g.position, g.rotation.y].join())
     .join();
-  if (poses !== placed || edit.state !== seen) light?.refresh(edit.state);
+  if (poses !== placed || edit.renderState !== seen)
+    light?.refresh(edit.renderState);
   else if (light?.settle(walking())) wake();
   placed = poses;
   drawn = sight;
-  seen = edit.state;
+  seen = edit.renderState;
   // Statistics measure continuous drawing.
   if (!el("stats").checked && fresh <= 0 && now > until) {
     frames = 0;
@@ -359,25 +406,7 @@ function frame(now: number) {
     );
   }
   if (!walking()) {
-    const sheet = !el("panel").hidden && innerWidth <= 760 && innerHeight > 520;
-    const c = camera === v.top ? v.top : v.orbit;
-    const shift = sheet ? Math.round(el("panel").offsetHeight * 0.5) : 0;
-    if (
-      shift &&
-      (!c.view?.enabled ||
-        c.view.offsetY !== shift ||
-        c.view.fullWidth !== innerWidth ||
-        c.view.fullHeight !== innerHeight)
-    )
-      c.setViewOffset(
-        innerWidth,
-        innerHeight,
-        0,
-        shift,
-        innerWidth,
-        innerHeight,
-      );
-    else if (!shift && c.view?.enabled) c.clearViewOffset();
+    fitPanel();
     if (edit.selected && !el("object").hidden)
       el("panel").classList.toggle(
         "left",

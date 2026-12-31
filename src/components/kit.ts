@@ -343,6 +343,7 @@ export const drawer = (p: V, w: number): Item => ({
     ],
     "Furniture",
   ),
+  parent: "cabinet",
   action: "drawer",
   limit: 0.38,
 });

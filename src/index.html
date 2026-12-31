@@ -15,9 +15,12 @@
         ></strong
       >
       <nav aria-label="Mode">
-        <button id="plan"><i data-lucide="drafting-compass"></i>Plan</button
-        ><button id="walk"><i data-lucide="footprints"></i>Explore</button
-        ><button id="inspect"><i data-lucide="scan"></i>Inspect</button>
+        <button id="inspect"><i data-lucide="scan"></i>View</button>
+        <button id="walk"><i data-lucide="footprints"></i>Explore</button>
+        <button id="plan" aria-pressed="false">
+          <i data-lucide="drafting-compass"></i
+          ><span id="editLabel">Edit layout</span>
+        </button>
       </nav>
       <div class="end">
         <button id="layers" title="Layers">
@@ -54,12 +57,18 @@
         ><button form="annotation" id="saveNote">Save</button
         ><button id="close" title="Close"><i data-lucide="x"></i></button>
       </div>
+
       <div id="journal">
         <button id="newNote">+ Place a pin</button>
         <p id="emptyNotes">
           Place a pin on a surface to leave a note or photo. Use Measure to save
           a distance here.
         </p>
+        <b id="openCount"></b>
+        <details id="archive">
+          <summary id="archiveCount"></summary>
+          <div id="resolvedEntries"></div>
+        </details>
         <div id="entries"></div>
         <button id="handoff">Export notes & project</button>
         <p>
@@ -70,6 +79,7 @@
       <form id="annotation">
         <div id="projection"></div>
         <p id="anchor"></p>
+        <p id="review"></p>
         <b id="distance"></b
         ><label id="fieldRow"
           >On site (cm)<input
@@ -93,7 +103,9 @@
             multiple
             accept="image/jpeg,image/png,image/webp"
         /></label>
-        <button type="button" id="deleteNote">Delete entry</button>
+        <button type="button" id="resolve"></button
+        ><button id="saveNext" type="submit">Save &amp; place next pin</button
+        ><button type="button" id="deleteNote">Delete entry</button>
       </form>
       <div id="visibility">
         <label
@@ -129,9 +141,76 @@
         ><label>Performance<input id="stats" type="checkbox" /></label>
       </div>
       <div id="object">
+        <button id="editMode"></button>
         <p id="metadata"></p>
         <button id="action"></button>
         <form id="edit">
+          <div class="editBar">
+            <button id="cancelEdit" type="button">Discard</button
+            ><button id="apply">Save changes</button>
+          </div>
+          <div id="dimensions">
+            <div class="sizes">
+              <label
+                >Width · cm<input
+                  type="number"
+                  step="any"
+                  min="0.1"
+                  max="2000"
+                  id="width"
+                  required /></label
+              ><label
+                >Height · cm<input
+                  type="number"
+                  step="any"
+                  min="0.1"
+                  max="2000"
+                  id="sizeY"
+                  required /></label
+              ><label
+                >Depth · cm<input
+                  type="number"
+                  step="any"
+                  min="0.1"
+                  max="2000"
+                  id="depth"
+                  required
+              /></label>
+            </div>
+            <div class="sizes">
+              <button type="button" id="smaller">− 5%</button
+              ><button type="button" id="larger">+ 5%</button>
+            </div>
+          </div>
+          <div class="sizes">
+            <button type="button" id="turnLeft">↶ 90°</button
+            ><button type="button" id="zero">0°</button
+            ><button type="button" id="turnRight">↷ 90°</button>
+          </div>
+          <label
+            >Rotation (°)<input id="angle" type="number" step="any" required
+          /></label>
+          <input
+            aria-label="Rotate"
+            type="range"
+            min="-180"
+            max="180"
+            id="turn"
+          />
+
+          <label
+            >Finish<select id="finish">
+              <option value="">Original</option>
+              <option value="#b78559">Oak</option>
+              <option value="#704632">Walnut</option>
+              <option value="#313638">Charcoal</option>
+              <option value="#b96747">Clay</option>
+              <option value="#526e65">Sage</option>
+              <option value="#ebe4d9">Linen</option>
+            </select></label
+          ><button type="button" id="restoreFinish">
+            Restore original finish</button
+          ><label>Custom tint<input id="tint" type="color" /></label>
           <label
             >Right · X (m)<input
               id="px"
@@ -150,26 +229,13 @@
               type="number"
               step="any"
               required /></label
-          ><label
-            >Rotation (°)<input
-              id="angle"
-              type="number"
-              step="any"
-              required /></label
-          ><label
-            >Finish<select id="finish">
-              <option value="">Original</option>
-              <option value="#b78559">Oak</option>
-              <option value="#526e65">Sage</option>
-              <option value="#ebe4d9">Linen</option>
-            </select></label
           ><label>Snap to 5 cm<input id="snap" type="checkbox" /></label
-          ><button id="apply">Apply</button>
+          ><button id="remove" type="button">Remove from layout</button>
         </form>
       </div>
       <div id="diagnostics">
         <label>Colliders<input type="checkbox" id="collisions" /></label
-        ><label>Connections<input type="checkbox" id="ports" checked /></label>
+        ><label>Connections<input type="checkbox" id="ports" /></label>
         <p id="measurements"></p>
       </div>
     </aside>

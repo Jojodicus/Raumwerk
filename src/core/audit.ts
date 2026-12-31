@@ -17,6 +17,7 @@ function boxes(list: Placed[]) {
   const out: Box[] = [];
   for (const { room, pose } of list)
     for (const item of room.items) {
+      if (item.extension?.guest) continue;
       const yaw = pose.yaw + item.yaw,
         s = Math.abs(Math.sin(yaw));
       if (s > 0.001 && s < 0.999) continue;

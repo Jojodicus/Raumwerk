@@ -3,7 +3,7 @@ import { box, item, slab, wallRun } from "../src/components/kit";
 import { corners, validate, type Port, type Room } from "../src/core/model";
 import { physics } from "../src/physics/world";
 import { assemble, away, footprints } from "../src/rooms/assembly";
-import { geometry } from "../src/rendering/geometry";
+import { geometry, projectBoards } from "../src/rendering/geometry";
 const port = (id: string, x: number, z: number, yaw: number, to?: string) =>
   ({
     id,
@@ -153,4 +153,31 @@ test("solid outlines must be convex", () => {
   expect(() => validate(r)).toThrow("dent");
   r.items = [item("dent", "Dent", [0, 0, 0], [{ ...dent, solid: false }])];
   expect(() => validate(r)).not.toThrow();
+});
+test("wood floor UVs meet across a box and triangular infill", () => {
+  const parts = [
+    box([2, 0.12, 1], "#ffffff", [1, 0, 0.5]),
+    slab(
+      [
+        [2, 0],
+        [3, 1],
+        [2, 1],
+      ],
+      0.12,
+      0,
+    ),
+  ];
+  for (const part of parts) {
+    const g = geometry({ ...part, surface: "wood" });
+    projectBoards(g, part.offset);
+    const { uv } = g.attributes;
+    const points = Array.from({ length: uv.count }, (_, i) => [
+      uv.getX(i),
+      uv.getY(i),
+    ]);
+    expect(points).toContainEqual([2, 0]);
+    expect(points).toContainEqual([2, 1]);
+    expect(points).not.toContainEqual([3, 0]);
+    g.dispose();
+  }
 });

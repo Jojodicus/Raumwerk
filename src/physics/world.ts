@@ -1,5 +1,11 @@
 import R from "@dimforge/rapier3d-compat";
-import { corners, transform, type Pose, type Part } from "../core/model.ts";
+import {
+  corners,
+  transform,
+  type Pose,
+  type Part,
+  type V,
+} from "../core/model.ts";
 export const step = 1 / 60;
 export const vector = ([x, y, z]: number[]) => ({ x, y, z });
 export function colliderPose(pose: Pose, b: Part) {
@@ -37,12 +43,45 @@ export async function physics(start = { x: 2.95, z: 2 }) {
           : R.ColliderDesc.cuboid(x / 2, y / 2, z / 2),
       body,
     );
-    return (pose: Pose, enabled: boolean) => {
-      const { position, rotation } = colliderPose(pose, b);
+    let dimensions = "1,1,1",
+      part = b;
+    const sync = (pose: Pose, enabled: boolean, scale?: V) => {
+      const key = scale?.join() ?? "1,1,1";
+      if (dimensions !== key) {
+        const [u, v, w] = scale ?? [1, 1, 1];
+        part = {
+          ...b,
+          offset: [b.offset[0] * u, b.offset[1] * v, b.offset[2] * w],
+        };
+        if (b.round && u === w)
+          collider.setShape(new R.Cylinder((y * v) / 2, (x * u) / 2));
+        else if (b.round || b.outline) {
+          const pts = b.outline
+            ? corners(b)
+            : Array.from({ length: 48 }, (_, i) => [
+                (Math.cos((i * Math.PI) / 12) * x) / 2,
+                i < 24 ? y / 2 : -y / 2,
+                (Math.sin((i * Math.PI) / 12) * z) / 2,
+              ]);
+          collider.setShape(
+            new R.ConvexPolyhedron(
+              new Float32Array(
+                pts.flatMap(([a, c, d]) => [a * u, c * v, d * w]),
+              ),
+            ),
+          );
+        } else
+          collider.setShape(
+            new R.Cuboid((x * u) / 2, (y * v) / 2, (z * w) / 2),
+          );
+        dimensions = key;
+      }
+      const { position, rotation } = colliderPose(pose, part);
       collider.setEnabled(enabled);
       body.setTranslation(position, true);
       body.setRotation(rotation, true);
     };
+    return Object.assign(sync, { dispose: () => world.removeRigidBody(body) });
   }
   const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
   const halfHeight = 0.62,

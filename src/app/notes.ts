@@ -1,3 +1,4 @@
+import { project } from "#project";
 import * as T from "three";
 import { el, panel } from "./ui";
 import type { editor } from "./editor";
@@ -64,8 +65,10 @@ export function notebook(
   show: (note?: Note) => void,
 ) {
   const records = () => edit.state.variants[edit.state.active].notes;
+  const review = (n: Note) => project.noteReviews?.[n.id];
+  const resolved = (n: Note) => n.resolved ?? review(n)?.addressed ?? false;
   const list = el("entries"),
-    paintPins = pinLayer(open);
+    paintPins = pinLayer(open, resolved);
   let draft: Note | undefined, previous: Note[] | undefined;
   function editing() {
     return !!draft && !el("panel").hidden && !el("annotation").hidden;
@@ -150,7 +153,11 @@ export function notebook(
       : "";
     el("field").value = n.fieldMeters ? String(n.fieldMeters * 100) : "";
     el("comment").value = n.text;
-    el("deleteNote").hidden = !records().some((r) => r.id === n.id);
+    el("deleteNote").hidden = el("resolve").hidden = index < 0;
+    el("review").hidden = !review(n);
+    el("review").textContent = review(n)?.summary ?? "";
+    el("resolve").textContent = resolved(n) ? "Reopen pin" : "Mark addressed";
+    el("resolve").onclick = () => save(false, false, !resolved(n));
     el("panel").scrollTop = 0;
     previews();
     if (index < 0 && !n.end) el("comment").focus({ preventScroll: true });
@@ -160,7 +167,7 @@ export function notebook(
     const current = draft;
     if (!current) return;
     const files = Array.from(el("images").files ?? []);
-    el("saveNote").disabled = true;
+    el("saveNext").disabled = el("saveNote").disabled = true;
     try {
       for (const file of files) {
         if (!["image/jpeg", "image/webp", "image/png"].includes(file.type))
@@ -177,15 +184,16 @@ export function notebook(
       alert("Choose JPEG, PNG or WebP.");
     } finally {
       el("images").value = "";
-      el("saveNote").disabled = false;
+      el("saveNext").disabled = el("saveNote").disabled = false;
       previews();
     }
   };
-  function save(remove: boolean) {
-    if (!draft) return;
+  function save(remove: boolean, next = false, status?: boolean) {
+    if (!draft || el("saveNote").disabled) return;
     const note = {
       ...draft,
       text: el("comment").value,
+      resolved: status ?? (dirty && resolved(draft) ? false : draft.resolved),
       fieldMeters:
         draft.end && el("field").value ? +el("field").value / 100 : undefined,
     };
@@ -200,12 +208,13 @@ export function notebook(
     ) {
       draft = undefined;
       edit.select();
-      el("notes").focus();
+      if (next) place();
+      else el("notes").click();
     }
   }
   el("annotation").onsubmit = (ev) => {
     ev.preventDefault();
-    save(false);
+    save(false, (ev as SubmitEvent).submitter === el("saveNext"));
   };
   el("deleteNote").onclick = () => save(true);
   el("newNote").onclick = place;
@@ -219,40 +228,47 @@ export function notebook(
   function rebuild() {
     previous = records();
     el("emptyNotes").hidden = !!previous.length;
-    list.replaceChildren(
-      ...previous.map((n, i) => {
-        const entry = document.createElement("button"),
-          title = document.createElement("b"),
-          details = document.createElement("span");
-        title.textContent =
-          i + 1 + " · " + (n.text.trim() || (n.end ? "Measurement" : "Note"));
-        details.textContent = [
-          describe(n.start),
-          n.end
-            ? cm(
-                new T.Vector3(...n.start.world).distanceTo(
-                  new T.Vector3(...n.end.world),
-                ),
-              )
-            : "",
-          n.photos.length
-            ? n.photos.length + " photo" + (n.photos.length === 1 ? "" : "s")
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        entry.append(title, details);
-        entry.onclick = () => {
-          if (el("room").value && el("room").value !== n.start.room) {
-            el("room").value = "";
-            el("room").dispatchEvent(new Event("change"));
-          }
-          locate(midpoint(n));
-          open(n);
-        };
-        return entry;
-      }),
-    );
+    const closed = previous.filter(resolved).length;
+    el("archive").hidden = !closed;
+    el("archiveCount").textContent = "Addressed · " + closed;
+    el("openCount").textContent = previous.length
+      ? "Open · " + (previous.length - closed)
+      : "";
+    list.replaceChildren();
+    el("resolvedEntries").replaceChildren();
+    previous.forEach((n, i) => {
+      const entry = document.createElement("button"),
+        title = document.createElement("b"),
+        details = document.createElement("span");
+      title.textContent =
+        i + 1 + " · " + (n.text.trim() || (n.end ? "Measurement" : "Note"));
+      details.textContent = [
+        describe(n.start),
+        review(n)?.summary,
+        n.end
+          ? cm(
+              new T.Vector3(...n.start.world).distanceTo(
+                new T.Vector3(...n.end.world),
+              ),
+            )
+          : "",
+        n.photos.length
+          ? n.photos.length + " photo" + (n.photos.length === 1 ? "" : "s")
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      entry.append(title, details);
+      entry.onclick = () => {
+        if (el("room").value && el("room").value !== n.start.room) {
+          el("room").value = "";
+          el("room").dispatchEvent(new Event("change"));
+        }
+        locate(midpoint(n));
+        open(n);
+      };
+      (resolved(n) ? el("resolvedEntries") : list).append(entry);
+    });
   }
   return {
     editing,
