@@ -13,6 +13,8 @@ if (created)
   });
 const inventory = "references/PRIVATE.md";
 if (!existsSync(inventory)) cpSync("templates/PRIVATE.md", inventory);
+const inbox = "references/inbox/README.md";
+if (!existsSync(inbox)) cpSync("templates/INBOX.md", inbox);
 const ignore = "references/.gitignore";
 if (!existsSync(ignore)) writeFileSync(ignore, "build/\n");
 console.log(

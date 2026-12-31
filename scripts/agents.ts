@@ -9,7 +9,7 @@ import { resolve, dirname } from "node:path";
 import { parse } from "yaml";
 import { pathToFileURL } from "node:url";
 const required =
-  "review-notes create-room modify-room reconstruct-scan reconcile-measurements create-component create-interaction create-material integrate-room validate-model visual-review performance-review implement-feature update-project-state".split(
+  "sort-inbox review-notes create-room modify-room reconstruct-scan reconcile-measurements create-component create-interaction create-material integrate-room validate-model visual-review performance-review implement-feature update-project-state".split(
     " ",
   );
 const read = (file: string) => readFileSync(file, "utf8");
