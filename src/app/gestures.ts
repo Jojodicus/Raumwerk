@@ -16,6 +16,8 @@ export function gestures(
 ) {
   const ray = new T.Raycaster();
   function pick(x = 0, y = 0) {
+    // A click can arrive before the first frame of a newly chosen view.
+    camera().updateMatrixWorld();
     ray.setFromCamera(new T.Vector2(x, y), camera());
     const hit = ray.intersectObjects(
       list

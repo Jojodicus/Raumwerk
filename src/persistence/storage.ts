@@ -27,6 +27,8 @@ export async function storage(key: string) {
       const tx = db.transaction("projects", "readwrite");
       tx.onabort = () => alert("Save failed. Export your project as JSON.");
       tx.objectStore("projects").put(JSON.stringify(s), key);
+      // Without this, closing the page right after saving loses the change.
+      tx.commit();
     },
   };
 }

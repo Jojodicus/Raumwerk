@@ -190,6 +190,33 @@ const aim = [
   ),
 ];
 setMode("plan");
+// The scene is redrawn only after input or when something in it changes.
+let fresh = 2,
+  until = 0,
+  drawn = "";
+function wake() {
+  fresh = 2;
+  until = performance.now() + 100;
+}
+for (const type of [
+  "pointerdown",
+  "pointermove",
+  "pointerup",
+  "pointercancel",
+  "click",
+  "wheel",
+  "keydown",
+  "keyup",
+  "input",
+  "change",
+  "load",
+  "resize",
+  "focus",
+])
+  addEventListener(type, wake, { capture: true, passive: true });
+document.addEventListener("visibilitychange", wake);
+canvas.addEventListener("webglcontextrestored", wake);
+let seen = edit.state;
 let last = performance.now(),
   acc = 0,
   frames = 0,
@@ -235,8 +262,27 @@ function frame(now: number) {
     if (g.userData.pose !== pose) {
       g.userData.pose = pose;
       v.renderer.shadowMap.needsUpdate = true;
+      wake();
     }
   }
+  camera.updateMatrixWorld();
+  const sight = [
+    ...camera.matrixWorld.elements,
+    ...camera.projectionMatrix.elements,
+  ]
+    .map((n) => n.toFixed(5))
+    .join();
+  if (sight !== drawn || edit.state !== seen) wake();
+  drawn = sight;
+  seen = edit.state;
+  // Statistics measure continuous drawing.
+  if (!el("stats").checked && fresh <= 0 && now > until) {
+    frames = 0;
+    sample = now;
+    requestAnimationFrame(frame);
+    return;
+  }
+  fresh--;
   if (walking() && !el("panel").hidden) {
     target = undefined;
     el("use").hidden = true;

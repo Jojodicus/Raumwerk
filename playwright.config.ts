@@ -1,22 +1,28 @@
 import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
-const executablePath = process.env.CI
-  ? undefined
-  : ["/usr/bin/chromium", "/usr/sbin/chromium"].find((p) => existsSync(p));
+const executablePath = ["/usr/bin/chromium", "/usr/sbin/chromium"].find((p) =>
+  existsSync(p),
+);
+// Uses the GPU on Linux. SOFTWARE=1 tests the fallback without one.
+const gpu = process.platform === "linux" && !process.env.SOFTWARE;
 export default defineConfig({
   testDir: "tests",
   testMatch: "*.spec.ts",
-  workers: 1,
-  // Lets CI shards split the tests of one file.
+  workers: gpu ? 4 : 2,
   fullyParallel: true,
   reporter: "list",
-  // Hosted Chromium renders WebGL in software on a shared runner.
-  timeout: process.env.CI ? 150000 : 60000,
-  expect: { timeout: process.env.CI ? 20000 : 5000 },
+  timeout: 60000,
   use: {
     baseURL: "http://localhost:5182",
+    actionTimeout: gpu ? 10000 : 0,
     viewport: { width: 1100, height: 740 },
-    launchOptions: { executablePath, args: ["--enable-unsafe-swiftshader"] },
+    launchOptions: {
+      executablePath,
+      args: [
+        "--enable-unsafe-swiftshader",
+        ...(gpu ? ["--use-angle=gl-egl", "--ignore-gpu-blocklist"] : []),
+      ],
+    },
   },
   webServer: {
     command: "pnpm build && pnpm preview --port 5182 --strictPort",
