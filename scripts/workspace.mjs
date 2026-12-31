@@ -24,3 +24,6 @@ console.log(
   (name === "apartment" ? "" : `RAUMWERK_PROJECT=${name} `) +
     "pnpm dev:private",
 );
+console.log(
+  'Drop photos, plans, scans and ideas into references/inbox. Then tell your assistant: "Sort my inbox."',
+);

@@ -1,6 +1,6 @@
 # Raumwerk
 
-Local 3D home planning. Use English. Start with git status and [current state](docs/status/current.md). Read only relevant room sheets and .agents/skills/<task>/SKILL.md by description. Claude uses relative symlinks.
+Local 3D home planning. Use English. Start with git status and [current state](docs/status/current.md). If references/inbox holds new files, offer sort-inbox. Read only relevant room sheets and .agents/skills/<task>/SKILL.md by description. Claude uses relative symlinks.
 
 - Keep private originals read-only. For personal projects read references/PRIVATE.md. If absent, run pnpm workspace. Keep evidence and inventories under references. Never publish private data or serve the project root. Only src is web content. Commit or push only on request.
 - Model in metres and radians, right-handed Y up, local finished floor at zero. Only src/rooms/assembly.ts places rooms. Follow [measurement priority](docs/modeling/measurements.md). Preserve confirmations and record conflicts. Demo dimensions are synthetic.

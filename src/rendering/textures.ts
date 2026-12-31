@@ -99,7 +99,11 @@ const shade: Record<Grain, (t: number) => number[]> = {
   roof: (t) => [t, t, t],
   fabric: (t) => [t, t, t],
 };
-function canvas(size: number, fill: (data: Uint8ClampedArray) => void) {
+function canvas(
+  size: number,
+  anisotropy: number,
+  fill: (data: Uint8ClampedArray) => void,
+) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const ctx = c.getContext("2d")!,
@@ -108,10 +112,10 @@ function canvas(size: number, fill: (data: Uint8ClampedArray) => void) {
   ctx.putImageData(image, 0, 0);
   const map = new T.CanvasTexture(c);
   map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.anisotropy = 8;
+  map.anisotropy = anisotropy;
   return map;
 }
-export function surfaceMaps(kind: Grain, size: number) {
+export function surfaceMaps(kind: Grain, size: number, anisotropy: number) {
   const n = lattice(
     { stone: 71, wood: 1913, plaster: 409, fabric: 47, roof: 83 }[kind],
   );
@@ -122,7 +126,7 @@ export function surfaceMaps(kind: Grain, size: number) {
       texels[i++] = tone;
       texels[i++] = height;
     }
-  const map = canvas(size, (d) => {
+  const map = canvas(size, anisotropy, (d) => {
     for (let i = 0; i < size * size; i++) {
       const rgb = shade[kind](Math.min(1, texels[i * 2]));
       for (let k = 0; k < 3; k++) d[i * 4 + k] = 255 * rgb[k];
@@ -130,7 +134,7 @@ export function surfaceMaps(kind: Grain, size: number) {
     }
   });
   map.colorSpace = T.SRGBColorSpace;
-  const bump = canvas(size, (d) => {
+  const bump = canvas(size, anisotropy, (d) => {
     for (let i = 0; i < size * size; i++) {
       d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 60 + 150 * texels[i * 2 + 1];
       d[i * 4 + 3] = 255;

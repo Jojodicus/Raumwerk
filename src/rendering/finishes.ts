@@ -84,7 +84,12 @@ export function finishes(relief: boolean) {
       if (!maps.has(grain))
         maps.set(
           grain,
-          surfaceMaps(grain, relief && innerWidth >= 700 ? 1024 : 512),
+          surfaceMaps(
+            grain,
+            relief && innerWidth >= 700 ? 1024 : 512,
+            // Expensive without a GPU.
+            relief ? 8 : 1,
+          ),
         );
       const { map, bump } = maps.get(grain)!;
       const [roughness, bumpScale] = textured[grain];
