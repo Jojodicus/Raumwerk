@@ -4,6 +4,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 // The app, a second device and the assistant work on one file.
 const folder = "test-results/live";
+test.describe.configure({ mode: "serial" });
 const home = async (...args: string[]) =>
   (
     await promisify(execFile)("pnpm", ["-s", "notes", ...args], {
@@ -66,5 +67,49 @@ test("notes and layouts travel without files", async ({ page: p, browser }) => {
   await p.click("#undo");
   await expect(p.locator("#layoutName")).toHaveText("Original");
   await expect(p.locator("#noteCount")).toHaveText("2");
+  await context.close();
+});
+test("a photo travels once, later edits stay small", async ({
+  page: p,
+  browser,
+}) => {
+  await visit(p);
+  const sent: { url: string; size: number }[] = [];
+  p.on("request", (r) => {
+    if (r.method() === "PUT")
+      sent.push({ url: r.url(), size: r.postDataBuffer()?.length ?? 0 });
+  });
+  await p.click("#pin");
+  await p.mouse.click(550, 370);
+  await p.keyboard.type("With a photo");
+  await p.setInputFiles("#images", "docs/planner.png");
+  await expect(p.locator("#previews img")).toHaveCount(1);
+  await expect
+    .poll(async () => home("show"), { timeout: 8000 })
+    .toMatch(/photos\/[0-9a-f]{32}\.jpeg/);
+  const uploads = () => sent.filter((r) => r.url.includes("/photos/"));
+  expect(uploads()).toHaveLength(1);
+  await p.keyboard.press("Escape");
+  // Closing right after an edit still reaches the file.
+  await p.click("#add");
+  await p.locator("#kinds button", { hasText: "Armchair" }).click();
+  await p.close();
+  await expect
+    .poll(async () => home("show"), { timeout: 8000 })
+    .toContain('"kind": "armchair"');
+  expect(uploads()).toHaveLength(1);
+  for (const r of sent.filter((r) => !r.url.includes("/photos/")))
+    expect(r.size).toBeLessThan(60000);
+  // Another device shows the picture, and its backup stands on its own.
+  const context = await browser.newContext(),
+    phone = await context.newPage();
+  await visit(phone);
+  await phone.click("#notes");
+  await phone.locator("#journal", { hasText: "With a photo" }).waitFor();
+  await phone.locator("#journal button", { hasText: "With a photo" }).click();
+  await expect(phone.locator("#previews img")).toHaveAttribute(
+    "src",
+    /^data:image\/jpeg/,
+  );
   await context.close();
 });

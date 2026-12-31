@@ -3,7 +3,8 @@ import { Vector3, type Group } from "three";
 import { Check, Pencil, RotateCcw, Trash2, createElement } from "lucide";
 import { looks, type Layer, type Look } from "../core/model";
 import { audit } from "../core/audit";
-import { parse, fork } from "../persistence/state";
+import { pack } from "../persistence/photos";
+import { parse, fork, type State } from "../persistence/state";
 import { apartment } from "../rooms/assembly";
 import type { Entity } from "../rendering/entities";
 import { glb, save } from "./export";
@@ -25,6 +26,10 @@ export function menus(
   model: Group,
   list: Entity[],
   visit: (at: Vector3) => void,
+  album: {
+    adopt: (s: State) => State;
+    photo: (name: string) => Promise<string | undefined>;
+  },
 ) {
   // Layouts: pointing at a row shows it, a click keeps it.
   const rows = el("layoutList");
@@ -191,9 +196,9 @@ export function menus(
         : `Tell your assistant: ${words}`,
     );
   };
-  el("backup").onclick = () => {
-    save(JSON.stringify(plan.state), "json");
+  el("backup").onclick = async () => {
     files.hidePopover();
+    save(JSON.stringify(await pack(plan.state, album.photo)), "json");
   };
   el("glb").onclick = () => {
     void glb(model);
@@ -207,7 +212,7 @@ export function menus(
     files.hidePopover();
     let next;
     try {
-      next = parse(await file.text());
+      next = album.adopt(parse(await file.text()));
     } catch {
       toast("Not a Raumwerk backup");
       return;

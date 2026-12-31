@@ -20,7 +20,7 @@ import { live } from "./live";
 import { menus } from "./menus";
 import { notebook } from "./notes";
 import { objects } from "./objects";
-import { project as onScreen } from "./overlay";
+import { project as onScreen, sheet } from "./overlay";
 import { pointer } from "./pointer";
 import { floorOf, navigator, roomIdAt, roomOf, volume } from "./rooms";
 import {
@@ -70,11 +70,17 @@ for (const e of list) e.sync(plan.state, 1);
 sim.world.step();
 const eye = cameras(v),
   contour = outline(v.renderer),
-  menu = menus(plan, v.model, list, (at) => {
-    focused = "";
-    if (eye.view === "walk") go(overview);
-    eye.visit(at);
-  }),
+  menu = menus(
+    plan,
+    v.model,
+    list,
+    (at) => {
+      focused = "";
+      if (eye.view === "walk") go(overview);
+      eye.visit(at);
+    },
+    store,
+  ),
   walk = walker(v.eye, sim, () => eye.inside, project.start);
 let focused = "";
 const things = objects(plan, list, sim, (e) => {
@@ -110,6 +116,7 @@ const notes = notebook(
     hint();
   },
   { connected: () => shared.connected, call: () => shared.call() },
+  store,
 );
 const hand = pointer(canvas, list, eye, plan, things, walk, {
   pin: (a) => notes.create(a),
@@ -192,6 +199,9 @@ catalog(
   (e) => {
     if (focused && roomOf(e, list) !== focused) focus("");
     things.select(e);
+  },
+  () => {
+    if (hand.tool !== "pin") el("pin").click();
   },
 );
 function toggle(e: Entity) {
@@ -911,6 +921,7 @@ function draw(now: number, fading = false) {
     eye.view === "walk" ? "" : focused,
     visible,
   );
+  uncover(camera);
   const { x: atX, z: atZ } = walk.position(),
     you =
       eye.view !== "walk" && !flying && !hand.tool && !notes.active
@@ -955,5 +966,47 @@ function draw(now: number, fading = false) {
     sample = now;
   }
   canvas.dataset.ready = "true";
+}
+// On phones, panels lie at an edge. What they are about moves out from under
+// them, once for every panel that opens.
+let uncovered = "";
+function uncover(camera: T.Camera) {
+  const { selected } = things,
+    note = notes.active,
+    panel = el(selected ? "bar" : "card");
+  if (!sheet() || (!selected && !note) || panel.hidden) {
+    uncovered = "";
+    return;
+  }
+  if (eye.view === "walk" || eye.flying || things.dragging) return;
+  const { left, top } = panel.getBoundingClientRect();
+  const key = [selected?.id ?? note!.id, eye.view, left, top].join();
+  if (key === uncovered) return;
+  uncovered = key;
+  const box = new T.Box3();
+  if (selected) box.setFromObject(selected.g);
+  else
+    for (const p of [note!.start, note!.end ?? note!.start])
+      box.expandByPoint(new T.Vector3(...p.world));
+  const middle = box.getCenter(new T.Vector3()),
+    at = onScreen(middle, camera),
+    edges = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => {
+      const corner = new T.Vector3(
+        i & 1 ? box.max.x : box.min.x,
+        i & 2 ? box.max.y : box.min.y,
+        i & 4 ? box.max.z : box.min.z,
+      );
+      return onScreen(corner, camera) ?? [];
+    });
+  if (!at || !edges.length) return;
+  const side = innerHeight <= 520,
+    reach = side
+      ? Math.max(...edges.map((p) => p.x)) - left
+      : Math.max(...edges.map((p) => p.y)) - top;
+  if (reach < 0) return;
+  // No further than the middle of what stays free.
+  const room = side ? at.x - left / 2 : at.y - (top + 120) / 2;
+  const by = Math.min(reach + 24, Math.max(0, room));
+  if (by > 4) eye.push(middle, side ? -by : 0, side ? 0 : -by);
 }
 requestAnimationFrame(frame);

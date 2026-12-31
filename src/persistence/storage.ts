@@ -1,3 +1,4 @@
+import { label, unpack } from "./photos";
 import { initial, outdated, parse, type State } from "./state";
 export async function storage(
   key: string,
@@ -20,6 +21,24 @@ export async function storage(
       got.onsuccess = () => resolve(got.result);
       got.onerror = () => reject(got.error);
     });
+  // Pictures lie beside the layouts, so an edit never writes them again.
+  const pictures = new Map<string, string>();
+  function keep(name: string, data: string) {
+    if (pictures.has(name)) return;
+    pictures.set(name, data);
+    try {
+      if (db) shelf("readwrite").put(data, "photo " + name);
+    } catch {
+      failed();
+    }
+  }
+  async function own(name: string) {
+    const data =
+      pictures.get(name) ??
+      (db && (await read("photo " + name).catch(() => undefined)));
+    if (data) pictures.set(name, data);
+    return data;
+  }
   const settled = () =>
     lost ? report("Earlier layouts cannot be read", lost) : report();
   const failed = () => report("Changes are not saved");
@@ -34,8 +53,10 @@ export async function storage(
     const data = (await read(key)) ?? localStorage.getItem(key);
     if (data)
       try {
-        state = parse(data);
+        const old = parse(data);
+        state = unpack(old, keep);
         whole = true;
+        if (state !== old) shelf("readwrite").put(JSON.stringify(state), key);
         // The first version stays as it was, in case anything went missing.
         if (outdated(data)) shelf("readwrite").put(data, key + " version 1");
       } catch {
@@ -47,7 +68,7 @@ export async function storage(
     const common = await read(key + " shared");
     if (common && whole)
       try {
-        base = parse(common);
+        base = unpack(parse(common), keep);
       } catch {
         // Joining works without it.
       }
@@ -67,6 +88,37 @@ export async function storage(
       store.put(JSON.stringify(own), key);
       store.put(JSON.stringify(s), key + " shared");
       store.transaction.commit();
+    },
+    // Returns the name of a new picture.
+    keep(data: string) {
+      const name = label(data);
+      keep(name, data);
+      return name;
+    },
+    adopt: (s: State) => unpack(s, keep),
+    own,
+    // From this browser, or from the shared folder.
+    async photo(name: string) {
+      const here = await own(name);
+      if (here) return here;
+      try {
+        const got = await fetch("./live/photos/" + name, {
+          // Vite answers requests for anything with the page.
+          headers: { Accept: "image/jpeg,image/png,image/webp" },
+        });
+        if (!got.headers.get("Content-Type")?.startsWith("image/")) return;
+        const blob = await got.blob();
+        const data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(reader.error!);
+          reader.readAsDataURL(blob);
+        });
+        keep(name, data);
+        return data;
+      } catch {
+        return undefined;
+      }
     },
     // The unreadable data was downloaded.
     release() {

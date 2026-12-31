@@ -85,6 +85,10 @@ export function notebook(
   locate: (point: T.Vector3, room: string) => void,
   settle: () => void,
   link: { connected: () => boolean; call: () => Promise<boolean> },
+  album: {
+    keep: (data: string) => string;
+    photo: (name: string) => Promise<string | undefined>;
+  },
 ) {
   const request = "Review my notes";
   const records = () => plan.state.notes;
@@ -140,15 +144,19 @@ export function notebook(
   addEventListener("pagehide", commit);
   function photos() {
     el("previews").replaceChildren(
-      ...(draft?.photos ?? []).map((src, i) => {
+      ...(draft?.photos ?? []).map((name, i) => {
+        const picture = make("img", { alt: "Photo " + (i + 1) });
+        void album.photo(name).then((src) => {
+          if (src) picture.src = src;
+        });
         const view = make(
           "button",
           { type: "button", title: "View photo" },
-          make("img", { src, alt: "Photo " + (i + 1) }),
+          picture,
         );
         view.onclick = () => {
           const dialog = el<HTMLDialogElement>("photo");
-          dialog.querySelector("img")!.src = src;
+          dialog.querySelector("img")!.src = picture.src;
           dialog.showModal();
         };
         return make(
@@ -223,19 +231,20 @@ export function notebook(
         toast("Use JPEG, PNG or WebP");
         continue;
       }
-      const url = await shrink(file);
-      if (!url) {
+      const data = await shrink(file);
+      if (!data) {
         toast("This photo cannot be read");
         continue;
       }
+      const name = album.keep(data);
       if (draft?.id === current.id) {
-        draft.photos.push(url);
+        draft.photos.push(name);
         touch();
         photos();
       } else if (!deleted.has(current.id)) {
         // The note was closed in the meantime.
         const kept = records().find((r) => r.id === current.id) ?? current;
-        plan.note(current.id, { ...kept, photos: [...kept.photos, url] });
+        plan.note(current.id, { ...kept, photos: [...kept.photos, name] });
       }
     }
   };

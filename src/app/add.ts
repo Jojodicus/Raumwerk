@@ -1,3 +1,4 @@
+import { createElement, Sparkles } from "lucide";
 import * as T from "three";
 import { furniture, kinds, type Kind } from "../components/catalog";
 import type { view } from "../rendering/view";
@@ -52,6 +53,7 @@ export function catalog(
   list: Entity[],
   place: (kind: Kind) => void,
   restored: (e: Entity) => void,
+  ask: () => void,
 ) {
   const menu = el<HTMLElement>("catalog");
   menu.addEventListener("beforetoggle", (ev) => {
@@ -71,6 +73,21 @@ export function catalog(
             make("img", { src, alt: "", width: 84, height: 60 }),
             name,
           ),
+        ),
+        // Anything that is not here can be modelled.
+        make(
+          "button",
+          {
+            type: "button",
+            id: "other",
+            title: "Point at a spot and describe it. Your assistant models it",
+            onclick: () => {
+              menu.hidePopover();
+              ask();
+            },
+          },
+          make("span", {}, createElement(Sparkles)),
+          "Something else",
         ),
       );
     const gone = (plan.variant.removed ?? []).flatMap(

@@ -1,5 +1,6 @@
 import type { storage } from "../persistence/storage";
 import { merge, same } from "../persistence/merge";
+import { named } from "../persistence/photos";
 import type { State } from "../persistence/state";
 import type { Layouts } from "./layouts";
 import { toast } from "./ui";
@@ -50,6 +51,23 @@ export function live(
     version = at;
     store.agree(s, plan.state);
   }
+  // Pictures go first and only once, so nobody sees a note without them.
+  const held = new Set<string>();
+  async function lend() {
+    for (const name of named(plan.state)) {
+      if (held.has(name)) continue;
+      const data = await store.own(name);
+      if (data) {
+        const put = await fetch("./live/photos/" + name, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!put.ok) throw Error("Not shared");
+      }
+      held.add(name);
+    }
+  }
   const send = (body: string) =>
     fetch("./live", {
       method: "PUT",
@@ -67,7 +85,13 @@ export function live(
         alone = true;
         return;
       }
-      const body = (await got.json()) as { version: string; state?: State };
+      const body = (await got.json()) as {
+        version: string;
+        state?: State;
+        missing?: string[];
+      };
+      if (body.state) for (const name of named(body.state)) held.add(name);
+      for (const name of body.missing ?? []) held.delete(name);
       if (!there) {
         there = true;
         connected();
@@ -83,6 +107,7 @@ export function live(
       } else version = body.version;
     }
     if (busy()) return;
+    await lend();
     const mine = plan.state;
     if (mine === settled) return;
     if (base && same(mine, base)) {

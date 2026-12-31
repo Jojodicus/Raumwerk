@@ -46,9 +46,8 @@ async function change(fn: (s: State) => void) {
     const { version } = home.read(),
       s = home.state() ?? initial();
     fn(s);
-    // Names come back trimmed. Photos were not checked.
-    const { variants } = check(s);
-    if (home.write({ ...s, variants }, version)) return;
+    // Names come back trimmed.
+    if (home.write(check(s), version)) return;
     await pause(50);
   }
   throw Error("The app keeps writing. Try again.");
@@ -56,16 +55,10 @@ async function change(fn: (s: State) => void) {
 function show() {
   const s = home.state();
   if (!s) return console.log("Nothing saved yet. Open the app first.");
-  const photos = folder + "/photos/";
-  const notes = s.notes.map(({ photos: list, ...n }, i) => ({
+  const notes = s.notes.map(({ photos, ...n }, i) => ({
     number: i + 1,
     ...n,
-    photos: list.map((src, j) => {
-      mkdirSync(photos, { recursive: true });
-      const file = `${photos}${n.id}-${j + 1}.${src.slice(11, src.indexOf(";"))}`;
-      writeFileSync(file, Buffer.from(src.split(",")[1], "base64"));
-      return file;
-    }),
+    photos: photos.map(home.place).filter((file) => existsSync(file)),
   }));
   console.log(
     JSON.stringify(

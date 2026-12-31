@@ -13,10 +13,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { parse, type State } from "../src/persistence/state.ts";
+import { label, named, unpack } from "../src/persistence/photos.ts";
+import { parse, photo, type State } from "../src/persistence/state.ts";
 // One file per home holds the layouts and notes. The app, other devices and
 // the assistant all read and write it.
 const limit = 400 * 1024 * 1024;
+const picture = /^[0-9a-f]{32}\.(png|jpeg|webp)$/;
 export function live(folder: string) {
   const file = folder + "/live.json",
     waiting = folder + "/.waiting";
@@ -32,11 +34,26 @@ export function live(folder: string) {
   }
   function state(): State | undefined {
     const { text } = read();
+    let found: State;
     try {
-      return text ? parse(text) : undefined;
+      if (!text) return undefined;
+      found = parse(text);
     } catch {
       return undefined;
     }
+    return unpack(found, keepPhoto);
+  }
+  // Pictures are files of their own, named by content.
+  const place = (name: string) => folder + "/photos/" + name;
+  function keepPhoto(name: string, data: string) {
+    if (existsSync(place(name))) return;
+    mkdirSync(folder + "/photos", { recursive: true });
+    const part = place(name) + "." + process.pid;
+    writeFileSync(
+      part,
+      Buffer.from(data.slice(data.indexOf(",") + 1), "base64"),
+    );
+    renameSync(part, place(name));
   }
   // The server and the assistant's commands are separate processes.
   function lock() {
@@ -66,6 +83,8 @@ export function live(folder: string) {
     waiting,
     read,
     state,
+    place,
+    keepPhoto,
     // Refuses to replace what the writer has not seen. Returns the version.
     write(next: State, seen: string) {
       mkdirSync(folder, { recursive: true });
@@ -77,7 +96,7 @@ export function live(folder: string) {
         if (seen !== "none" && !state())
           copyFileSync(file, `${folder}/live-unreadable-${seen}.json`);
         keep();
-        writeFileSync(file + ".tmp", JSON.stringify(next));
+        writeFileSync(file + ".tmp", JSON.stringify(unpack(next, keepPhoto)));
         renameSync(file + ".tmp", file);
         return read().version;
       } finally {
@@ -122,10 +141,22 @@ export function serve(folder: string) {
       res.end(body && JSON.stringify(body));
     };
     if (foreign(req.headers)) return answer(403);
+    const [, name] = /^\/photos\/([^/?]+)$/.exec(req.url ?? "") ?? [];
+    if (name && !picture.test(name)) return answer(404);
+    if (name && req.method === "GET") {
+      if (!existsSync(home.place(name))) return answer(404);
+      res.setHeader("Content-Type", "image/" + name.split(".")[1]);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+      return res.end(readFileSync(home.place(name)));
+    }
     if (req.method === "GET") {
       const { version } = home.read();
       if (req.headers["if-none-match"] === version) return answer(304);
-      return answer(200, { version, state: home.state() });
+      const state = home.state(),
+        missing =
+          state && named(state).filter((n) => !existsSync(home.place(n)));
+      return answer(200, { version, state, missing });
     }
     if (!sameOrigin(req.headers)) return answer(403);
     if (req.method === "POST") return answer(200, { heard: home.call() });
@@ -138,6 +169,18 @@ export function serve(folder: string) {
     });
     req.on("end", () => {
       if (size > limit) return answer(413);
+      if (name)
+        try {
+          const data = JSON.parse(
+            Buffer.concat(chunks).toString("utf8"),
+          ) as unknown;
+          const { data: good } = photo.safeParse(data);
+          if (!good || label(good) !== name) return answer(400);
+          home.keepPhoto(name, good);
+          return answer(200);
+        } catch {
+          return answer(500);
+        }
       let next: State;
       try {
         next = parse(Buffer.concat(chunks).toString("utf8"));

@@ -596,6 +596,8 @@ test("what is shown applies to every view", async ({ page: p }) => {
   await p.click("#show");
   await p.click('[data-show="everything"]');
   await p.keyboard.press("Escape");
+  // Nobody clicks what is not drawn yet.
+  await settled(p);
   await click(p, ...table);
   await expect(p.locator("#name")).toHaveText("Coffee table");
 });
@@ -627,7 +629,8 @@ test("phone: select, move and walk with one finger", async ({ browser }) => {
   await touch("touchEnd");
   await expect(p.locator("#layoutName")).toHaveText("Draft");
   await p.tap("#walk");
-  await expect(p.locator("#map")).toBeHidden();
+  // The tools of a piece in view and the map never share the space.
+  await expect(p.locator("#bar:visible, #map:visible")).toHaveCount(1);
   await p.tap('#rooms [data-room="sleep"]');
   await expect(p.locator('#rooms [data-room="sleep"]')).toHaveAttribute(
     "aria-pressed",
@@ -860,7 +863,7 @@ test("pieces are added, duplicated and put back", async ({ page: p }) => {
   await show(p, "top");
   await p.click("#add");
   await expect(p.locator("#kinds img")).toHaveCount(
-    await p.locator("#kinds button").count(),
+    (await p.locator("#kinds button").count()) - 1,
   );
   await p.locator("#kinds button", { hasText: /^Chair$/ }).click();
   await expect(p.locator("#name")).toHaveText("Chair");
@@ -977,4 +980,58 @@ test("a piece fills a gap", async ({ page: p }) => {
     .toBeGreaterThan(wide + 5);
   await expect(p.locator("#clash")).not.toContainText("plant");
   await expect(p.locator("#gapFill")).toBeHidden();
+});
+for (const [name, viewport] of [
+  ["upright", { width: 390, height: 844 }],
+  ["on its side", { width: 844, height: 390 }],
+] as const)
+  test(`phone ${name}: panels never cover their piece`, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport,
+      hasTouch: true,
+      isMobile: true,
+    });
+    const p = await context.newPage();
+    await p.goto("/");
+    await ready(p);
+    await p.tap("#top");
+    await p.waitForTimeout(750);
+    // The bed lies at the far right.
+    const from = at(p, 6.9, 2.7);
+    await p.touchscreen.tap(from.x, from.y);
+    await expect(p.locator("#name")).toHaveText("Bed");
+    for (const open of ["", "#sizesButton"]) {
+      if (open) await p.tap(open);
+      await p.waitForTimeout(800);
+      const bar = (await p.locator("#bar").boundingBox())!,
+        spin = (await p.locator("#spin").boundingBox())!;
+      // The handle sits at a corner of the piece.
+      if (viewport.width > viewport.height)
+        expect(spin.x + spin.width / 2).toBeLessThan(bar.x + 30);
+      else expect(spin.y + spin.height / 2).toBeLessThan(bar.y + 30);
+      await p.screenshot({
+        path: `test-results/phone-${viewport.width}${open.slice(1)}.png`,
+      });
+    }
+    await context.close();
+  });
+test("what the catalog lacks becomes a note", async ({ page: p }) => {
+  await show(p, "top");
+  await p.click("#add");
+  const kinds = p.locator("#kinds");
+  expect(
+    await kinds.evaluate((n) => n.scrollHeight - n.clientHeight),
+  ).toBeLessThanOrEqual(1);
+  await p.click("#other");
+  await click(p, 3.2, 3.2);
+  await expect(p.locator("#comment")).toBeFocused();
+});
+test("walking steps on rugs instead of choosing them", async ({ page: p }) => {
+  await show(p, "walk");
+  await p.waitForTimeout(500);
+  const you = p.locator("#map .you"),
+    before = await you.getAttribute("transform");
+  await p.mouse.click(450, 610);
+  await expect(you).not.toHaveAttribute("transform", before!);
+  await expect(p.locator("#bar")).toBeHidden();
 });

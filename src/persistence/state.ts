@@ -10,9 +10,12 @@ const point = z.strictObject({
   world: z.tuple([num, num, num]),
   snapped: z.boolean(),
 });
+// The name of a photo, or the picture itself in older files and backups.
 export const photo = z
   .string()
-  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/);
+  .regex(
+    /^([0-9a-f]{32}\.(png|jpeg|webp)|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/,
+  );
 const note = z.strictObject({
   id: z.string(),
   start: point,
@@ -151,14 +154,12 @@ export const initial = (): State => ({
   notes: [],
   variants: [{ id: "original", name: "Original", actions: {}, edits: {} }],
 });
-// Photos are large and never change, so they are neither copied nor checked.
 export const copy = (s: State): State => ({
   ...s,
   notes: [...s.notes],
   variants: structuredClone(s.variants),
 });
-export const check = (s: State) =>
-  schema.parse({ ...s, notes: s.notes.map((n) => ({ ...n, photos: [] })) });
+export const check = (s: State) => schema.parse(s);
 export function fork(s: State, name: string) {
   const id = [...crypto.getRandomValues(new Uint32Array(2))].join("-"),
     next = { ...structuredClone(s.variants[s.active]), id, name };

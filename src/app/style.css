@@ -438,7 +438,7 @@ footer {
   width: 290px;
 }
 #catalog {
-  width: 500px;
+  width: 700px;
 }
 #kinds {
   max-height: min(420px, 60dvh);
@@ -462,8 +462,18 @@ footer {
   background: #e3e8e1;
   transition: scale 0.16s var(--ease);
 }
-#kinds button:hover img {
+#kinds button:hover :is(img, span) {
   scale: 1.08;
+}
+#other span {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 60px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  transition: scale 0.16s var(--ease);
 }
 #gone h2 {
   display: flex;

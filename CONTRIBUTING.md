@@ -21,6 +21,6 @@ Your home lives in `references/<name>` with its own Git repository. See [setup](
 
 ## Privacy
 
-Keep all real data in an ignored references directory or a private checkout. The client bundles source geometry into dist. Do not copy real rooms into a public branch. Check `git status --short --untracked-files=all` before staging. docs/hero.png and docs/planner.png are the only allowed PNGs by default. Recreate them only from a clean synthetic demo at 1440 × 900. Do not attach real exports, notes, photographs, addresses or logs with private paths to issues.
+Keep all real data in an ignored references directory or a private checkout. The client bundles source geometry into dist. Do not copy real rooms into a public branch. Check `git status --short --untracked-files=all` before staging. docs/planner.png and docs/tour.webp show only the synthetic demo. Recreate them from it. Do not attach real exports, notes, photographs, addresses or logs with private paths to issues.
 
 For a reproducible bug report include OS, browser, viewport, demo actions, expected and actual behavior. For potential vulnerabilities use a private report to the maintainer. Never include a live residence scan.

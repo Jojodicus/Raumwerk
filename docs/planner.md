@@ -6,7 +6,7 @@ Drag a piece on the plan. In 3D, click it first. Click a distance to type an exa
 
 Furniture in **Original** never moves. Your first change starts a draft.
 
-**Add** has new furniture and the original pieces you removed.
+**Add** has basic furniture and the original pieces you removed. For anything else, choose **Something else** and describe it. Your assistant models it.
 
 - Hold **Alt** to stop snapping.
 - On the plan, click again to reach a piece underneath.
@@ -25,4 +25,4 @@ Say **"Wait for my notes"** once, and **Send to assistant** is enough from then 
 
 ## Backups
 
-Layouts and notes are saved in this browser and in `live.json` in your private folder. **Save a backup** from the menu at the top left keeps an extra copy.
+Layouts and notes are saved in this browser and in `live.json` in your private folder, photos beside it. **Save a backup** from the menu at the top left keeps an extra copy.

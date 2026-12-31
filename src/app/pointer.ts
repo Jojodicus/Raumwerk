@@ -1,5 +1,5 @@
 import * as T from "three";
-import { canEdit } from "../core/model";
+import { canEdit, type Item } from "../core/model";
 import { picking, type Entity } from "../rendering/entities";
 import type { Anchor } from "../persistence/state";
 import { anchor } from "./notes";
@@ -13,6 +13,7 @@ import { crowded, overhead } from "./lamps";
 export type Tool = "measure" | "pin" | undefined;
 // Every gesture on the canvas. The rules are the same in all views: click to
 // select or use, drag the selection to move it, drag anything else to look.
+const rug = (item: Item) => item.parts.some((b) => b.surface === "rug");
 export function pointer(
   canvas: HTMLCanvasElement,
   list: Entity[],
@@ -74,11 +75,7 @@ export function pointer(
       if (e && whole && !structural(whole) && !wholes.has(whole))
         wholes.set(whole, e);
     const rank = ({ item }: Entity) =>
-      item.parts.some((b) => b.surface === "rug")
-        ? 2
-        : item.layer === "Lighting"
-          ? 1
-          : 0;
+      rug(item) ? 2 : item.layer === "Lighting" ? 1 : 0;
     const under =
       eye.view === "top"
         ? [...wholes.keys()].sort((a, b) => rank(a) - rank(b))
@@ -109,12 +106,14 @@ export function pointer(
   // Doors, switches and other built-in things react at once.
   const usable = (e?: Entity) =>
     !!e?.item.action && !canEdit(e.item) && !e.owner;
+  // Someone walking steps on rugs.
+  const choosable = (e?: Entity): e is Entity =>
+    !!e && !structural(e) && !(eye.inside && rug(e.item));
   // A visible place to stand.
   const ground = ({ hit, e }: Pick) =>
     hit &&
     e &&
-    (/^floor|threshold/.test(e.item.id) ||
-      e.item.parts.some((b) => b.surface === "rug")) &&
+    (/^floor|threshold/.test(e.item.id) || rug(e.item)) &&
     hit.point.y < 0.3
       ? hit.point
       : undefined;
@@ -230,7 +229,7 @@ export function pointer(
           : undefined;
       return;
     }
-    hovered = usable(e) ? e : whole && !structural(whole) ? whole : undefined;
+    hovered = usable(e) ? e : choosable(whole) ? whole : undefined;
     if (eye.inside && !hovered) spot = ground(found)?.clone();
     canvas.style.cursor =
       whole &&
@@ -269,7 +268,7 @@ export function pointer(
         eye.view === "top" &&
         ev.pointerType === "mouse" &&
         whole &&
-        !whole.item.parts.some((b) => b.surface === "rug");
+        !rug(whole.item);
       if (
         !hit ||
         !whole ||
@@ -392,7 +391,7 @@ export function pointer(
       act.toggle(e!);
       return;
     }
-    if (whole && !structural(whole)) {
+    if (choosable(whole)) {
       // Another click on the plan reaches what is below.
       const at = things.selected ? found.under.indexOf(things.selected) : -1;
       const next =

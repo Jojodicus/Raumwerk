@@ -199,6 +199,29 @@ export function cameras(v: ReturnType<typeof view>) {
       else if (view === "orbit") aimOrbit(point, Math.min(height, from.height));
       fly(from);
     },
+    // Moves the picture by pixels, measured where the point is.
+    push(point: T.Vector3, dx: number, dy: number) {
+      const from = here();
+      framed = undefined;
+      if (view === "top") {
+        const m = from.height / innerHeight;
+        aimTop(from.focus.x - dx * m, from.focus.z - dy * m, from.height);
+      } else if (view === "orbit") {
+        const { quaternion, position, fov } = v.orbit,
+          axis = (x: number, y: number, z: number) =>
+            new T.Vector3(x, y, z).applyQuaternion(quaternion);
+        const depth = point
+            .clone()
+            .sub(position)
+            .dot(axis(0, 0, -1)),
+          m = extent(depth, fov) / innerHeight;
+        aimOrbit(
+          v.controls.target.clone().add(axis(-dx * m, dy * m, 0)),
+          extent(position.distanceTo(v.controls.target), fov),
+        );
+      }
+      fly(from);
+    },
     // Closer to the selection, or to the middle without one.
     zoom(factor: number, at?: T.Vector3) {
       const from = here();
