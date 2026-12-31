@@ -1,63 +1,17 @@
 # Plan your own home
 
-**Short version:** run two commands, drop your stuff in one folder, tell your assistant what you want.
+Open the Raumwerk folder in your coding assistant and describe your home. Rough is fine:
 
-## 1. Set up
+> Build my home: three rooms, about 60 m². Living room, bedroom and a small bathroom off a hall.
 
-```sh
-pnpm workspace     # creates your private folder
-pnpm dev:private   # opens your home
-```
+You get a furnished draft to walk through. Your assistant then asks for the measurements that matter. Answer in any order:
 
-You see one empty room. Its sizes are placeholders.
+> The living room is 4.82 by 3.95 m. Its door starts 40 cm from the window wall.
 
-## 2. Drop your stuff in
+Now [arrange it](planner.md), or ask for more:
 
-Put everything into **`references/inbox`**. Any name, any order:
+- **Photos, plans, product links or a [room scan](own-home.md#scan-a-room):** drop them into `references/inbox` and say "Sort my inbox."
+- **A new look:** "Restyle my living room using my ideas folder. Keep the walls."
+- **A variant:** "Try a layout with a desk by the window."
 
-- inspiration and screenshots
-- product links in a text file
-- scans, floor plans, room photos
-- measurements, even handwritten
-
-Then tell your assistant:
-
-> Sort my inbox.
-
-It files everything and tells you what is missing.
-
-## 3. Build a room
-
-Measure these, in metres:
-
-- [ ] width and depth
-- [ ] ceiling height
-- [ ] doors and windows: size and distance to the nearest corner
-
-Then say:
-
-> Build my living room from my measurements.
-
-The page updates by itself. Open **View → Inspect model** to check the original layout for clashes.
-
-## 4. Try ideas
-
-> Show me my living room with the look from my ideas folder.
-
-Or select **Edit layout** and drag furniture. [How the planner works](planner.md).
-
-## Good to know
-
-- **Private:** Git ignores `references` here. Your assistant may still send files to its provider.
-- **No backup yet:** [set one up](own-home.md#back-up).
-- **Before you order, cut or drill:** measure again in person.
-
-## More
-
-| I want to                      | Go to                               |
-| ------------------------------ | ----------------------------------- |
-| Copy a prompt                  | [Prompts](prompts.md)               |
-| Scan a room with my phone      | [Scanning](own-home.md#scan-a-room) |
-| Measure, pin notes, export     | [Planner](planner.md)               |
-| Open it on my phone            | [Phone](own-home.md#use-a-phone)    |
-| Find a file, add a second home | [Your folder](own-home.md)          |
+Your home stays in the `references` folder on this computer. [Set up a backup](own-home.md#back-up). Measure again in person before you order, cut or drill.

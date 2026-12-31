@@ -12,11 +12,15 @@ Your home lives in `references/<name>` with its own Git repository. See [setup](
 
 - Needed by any home? Put it in `src`, with a synthetic test. Import it from your model.
 - Specific to your home? Keep it in `references`. This includes sizes, room names in tests and captures.
-- Before a pull request run `pnpm check`, which ignores your home, and `pnpm test:private`, which tests it.
+- Rooms live in `model/project.ts`, in metres. [build.ts](src/rooms/build.ts) makes them from a few numbers, the [kit](src/components/kit.ts) has parts for anything special. See [rooms](docs/architecture/room-interface.md), [finishes](docs/modeling/materials.md) and [standard sizes](docs/modeling/standards.md).
+- Before a pull request run `pnpm check`, which ignores your home, and `pnpm check:home`, which checks types, geometry and tests in `references/<name>`. Run that after `git pull` too.
+- `pnpm workspace cabin` adds a home. `RAUMWERK_PROJECT=cabin` before a command selects it.
+- For a phone on a trusted network run `pnpm build --mode private`, then `pnpm preview --mode private --host <private-LAN-IP>`. Stop it afterwards. Never publish this build.
+- `?dev` in the address adds collision shapes, room connections and frame statistics to the menu.
 - Describe changes without your measurements or screenshots. Reproduce bugs in the demo.
 
 ## Privacy
 
-Keep all real data in an ignored references directory or a private checkout. The client bundles source geometry into dist. Do not copy real rooms into a public branch. Check `git status --short --untracked-files=all` before staging. The README image is the only allowed PNG by default. Recreate it only from a clean synthetic demo at 1440 × 900. Do not attach real exports, notes, photographs, addresses or logs with private paths to issues.
+Keep all real data in an ignored references directory or a private checkout. The client bundles source geometry into dist. Do not copy real rooms into a public branch. Check `git status --short --untracked-files=all` before staging. docs/hero.png and docs/planner.png are the only allowed PNGs by default. Recreate them only from a clean synthetic demo at 1440 × 900. Do not attach real exports, notes, photographs, addresses or logs with private paths to issues.
 
 For a reproducible bug report include OS, browser, viewport, demo actions, expected and actual behavior. For potential vulnerabilities use a private report to the maintainer. Never include a live residence scan.

@@ -10,7 +10,7 @@ import type { Lights } from "./lights";
 const spacing = 1,
   reach = 0.22,
   passes = 4,
-  // Points captured in one frame while walking.
+  // Points captured in one frame.
   portion = 12;
 // Panes show a soft picture. Real daylight is far brighter.
 const pane = new T.Color(0.86, 0.95, 1).multiplyScalar(4);
@@ -158,8 +158,9 @@ export function bounce(
   ) {
     const hidden: T.Object3D[] = [];
     const shown = list.map((e) => e.g.visible);
-    for (const { g } of list) {
+    for (const { g, paint } of list) {
       g.visible = true;
+      paint();
       for (const c of g.children)
         if (c instanceof T.Mesh && c.visible) {
           c.visible = false;
@@ -184,18 +185,21 @@ export function bounce(
     scene.environmentIntensity = environmentIntensity;
     ambient.intensity = intensity;
     for (const c of hidden) c.visible = true;
-    list.forEach((e, i) => (e.g.visible = shown[i]));
+    list.forEach((e, i) => {
+      e.g.visible = shown[i];
+      e.paint();
+    });
   }
   // What a room reflects. Doors swing too briefly to matter.
   const describe = (i: number, s: State) =>
     list
       .filter((e) => e.room === names[i] && e.item.action !== "door")
-      .map(({ g, id }) =>
+      .map(({ g, id, lit }) =>
         [
           ...g.position,
           g.rotation.y,
           s.variants[s.active].edits[id]?.color,
-          g.children.some((c) => c instanceof T.PointLight && c.intensity > 0),
+          lit,
         ].join(),
       )
       .join();
@@ -221,7 +225,7 @@ export function bounce(
     },
     // Captures part of a room and returns whether more remains. Each pass
     // starts from the stored light, so repeated passes settle on the result.
-    settle(closed: boolean) {
+    settle() {
       const job = queue[0];
       if (!job) return false;
       if (!built) {
@@ -231,10 +235,8 @@ export function bounce(
       }
       const { x, y, z } = grids[job.room].resolution,
         total = x * y * z,
-        // Open ceilings need extra shadows, so whole rooms are cheaper there.
-        count = closed ? Math.min(portion, total - job.start) : total;
-      if (!closed) job.start = 0;
-      capture([grids[job.room]], closed, {
+        count = Math.min(portion, total - job.start);
+      capture([grids[job.room]], true, {
         pass: job.pass,
         start: job.start,
         count,

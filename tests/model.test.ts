@@ -112,7 +112,7 @@ test("previous projects gain an empty notebook", () => {
     active: 0,
     variants: [{ name: "Home", actions: {}, edits: {} }],
   };
-  expect(parse(JSON.stringify(legacy)).variants[0].notes).toEqual([]);
+  expect(parse(JSON.stringify(legacy)).notes).toEqual([]);
 });
 import { checkBudget } from "../scripts/agents";
 test("agent guidance budgets count shared text across files", () => {

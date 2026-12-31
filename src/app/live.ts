@@ -1,0 +1,143 @@
+import type { storage } from "../persistence/storage";
+import { merge, same } from "../persistence/merge";
+import type { State } from "../persistence/state";
+import type { Layouts } from "./layouts";
+import { toast } from "./ui";
+// Keeps the layouts in step with the file next to the model, where other
+// devices and the assistant read and write them. Pages without that file, such
+// as a published demo, stay on their own.
+export function live(
+  plan: Layouts,
+  store: Awaited<ReturnType<typeof storage>>,
+  // Not while something is being dragged.
+  busy: () => boolean,
+  news: (what: { notes: string[]; layouts: string[] }) => void,
+  // The connection appeared.
+  connected: () => void,
+) {
+  // The last state this tab and the others of this browser had in common.
+  let common = plan.state;
+  let base = store.base,
+    version = "",
+    // The state that needs no more sending.
+    settled: State | undefined,
+    there = false,
+    // A page without the file never gets one.
+    alone = false,
+    running: Promise<void> | undefined,
+    timer = 0;
+  function adopt(theirs: State) {
+    const mine = plan.state;
+    if (base && same(theirs, base)) return;
+    const answers = (s: State) =>
+      new Map(s.notes.map((n) => [n.id, n.answer?.text]));
+    const old = answers(mine),
+      names = mine.variants.map((v) => v.name);
+    // Earlier steps get the changes too, so undo never takes them back.
+    const from = base;
+    plan.rebase((s) => merge(from, s, theirs));
+    news({
+      notes: [...answers(theirs)].flatMap(([id, text]) =>
+        text && text !== old.get(id) ? [id] : [],
+      ),
+      layouts: theirs.variants
+        .filter((v) => v.by === "assistant" && !names.includes(v.name))
+        .map((v) => v.name),
+    });
+  }
+  function agree(s: State, at: string) {
+    base = s;
+    version = at;
+    store.agree(s);
+  }
+  async function round() {
+    const got = await fetch("./live", {
+      headers: { Accept: "application/json", "If-None-Match": version },
+    });
+    if (got.status !== 304) {
+      if (!got.headers.get("Content-Type")?.includes("json")) {
+        there = false;
+        alone = true;
+        return;
+      }
+      const body = (await got.json()) as { version: string; state?: State };
+      if (!there) {
+        there = true;
+        connected();
+      }
+      if (busy()) return;
+      if (body.state) {
+        const theirs = body.state;
+        adopt(theirs);
+        agree(theirs, body.version);
+        // Another device may look at another layout.
+        if (same({ ...plan.state, active: 0 }, { ...theirs, active: 0 }))
+          settled = plan.state;
+      } else version = body.version;
+    }
+    if (busy()) return;
+    const mine = plan.state;
+    if (mine === settled) return;
+    if (base && same(mine, base)) {
+      settled = mine;
+      return;
+    }
+    const data = JSON.stringify(mine);
+    const put = await fetch("./live", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "If-Match": version },
+      body: data,
+      // Outlives a closed page, up to the size browsers allow.
+      keepalive: data.length < 60000,
+    });
+    if (put.ok) {
+      agree(mine, ((await put.json()) as { version: string }).version);
+      settled = mine;
+    }
+    // Someone was faster. Their change is joined first.
+    else if (put.status === 409) version = "";
+  }
+  const sync = () =>
+    alone
+      ? Promise.resolve()
+      : (running ??= round()
+          .catch(() => undefined)
+          .finally(() => (running = undefined)));
+  plan.listen(() => {
+    common = plan.state;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => void sync(), 300);
+  });
+  setInterval(() => {
+    if (there && !document.hidden) void sync();
+  }, 1500);
+  addEventListener("focus", () => void sync());
+  addEventListener("pagehide", () => void sync());
+  void sync();
+  return {
+    // Another tab saved. Its changes join this one, below its undo steps.
+    hear(theirs: State) {
+      const from = common;
+      if (!same(theirs, plan.state))
+        plan.rebase((s) => merge(from, s, theirs), true);
+    },
+    get connected() {
+      return there;
+    },
+    // Tells a waiting assistant that the notes are ready.
+    async call() {
+      await sync();
+      await sync();
+      try {
+        const got = await fetch("./live", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        });
+        return ((await got.json()) as { heard: boolean }).heard;
+      } catch {
+        toast("The server has stopped");
+        return false;
+      }
+    },
+  };
+}

@@ -6,10 +6,12 @@ import {
   type Room,
 } from "./model.ts";
 type Placed = { room: Room; pose: Pose };
-type Box = { item: Item; part: Part; lo: number[]; hi: number[] };
+type Box = { id: string; item: Item; part: Part; lo: number[]; hi: number[] };
 export type Finding = {
   kind: "flicker" | "clash";
   items: string[];
+  // The same two, as room/item.
+  ids: string[];
   at: number[];
 };
 // Axis-aligned boxes in the closed state. Curved and turned parts are skipped.
@@ -27,6 +29,7 @@ function boxes(list: Placed[]) {
           size = s > 0.5 ? [z, y, x] : [x, y, z],
           c = transform(pose, transform(item, part.offset));
         out.push({
+          id: room.id + "/" + item.id,
           item,
           part,
           lo: c.map((v, k) => v - size[k] / 2),
@@ -45,10 +48,11 @@ export function audit(list: Placed[]): Finding[] {
   const all = boxes(list),
     found = new Map<string, Finding>();
   const add = (kind: Finding["kind"], a: Box, b: Box, at: number[]) => {
-    const items = [a.item.name, b.item.name];
-    const key = kind + [a.item.id, b.item.id].join();
+    const items = [a.item.name, b.item.name],
+      ids = [a.id, b.id];
+    const key = kind + ids.join();
     if (!found.has(key))
-      found.set(key, { kind, items, at: at.map((v) => +v.toFixed(2)) });
+      found.set(key, { kind, items, ids, at: at.map((v) => +v.toFixed(2)) });
   };
   for (let i = 0; i < all.length; i++)
     for (let j = i + 1; j < all.length; j++) {

@@ -40,3 +40,4 @@ Raumwerk*.json
 *.avif
 *.HEIC
 !docs/hero.png
+!docs/planner.png

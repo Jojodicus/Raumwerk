@@ -2,282 +2,508 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#d5dad5" />
     <link rel="icon" href="/raumwerk.svg" />
     <title>Raumwerk · Demo</title>
   </head>
   <body>
-    <canvas></canvas>
+    <canvas
+      tabindex="0"
+      role="application"
+      aria-label="Your home. Enter selects the next piece, arrow keys move it, Tab opens its tools."
+    ></canvas>
+    <p id="say" class="unseen" role="status"></p>
+    <svg id="lines" aria-hidden="true"></svg>
+    <div id="names" aria-hidden="true"></div>
+    <div id="lamps" aria-hidden="true"></div>
+    <div id="pins"></div>
+    <button id="you" type="button" title="Walk from here. Drag to move" hidden>
+      <i data-lucide="person-standing"></i>
+    </button>
+    <div id="gaps"></div>
+    <div id="aim" aria-hidden="true" hidden>
+      <i data-lucide="map-pin"></i>
+    </div>
+    <button id="spin" class="float" type="button" title="Drag to rotate" hidden>
+      <i data-lucide="rotate-cw"></i>
+    </button>
+
     <header>
-      <strong
-        ><img src="/raumwerk.svg" alt="" width="29" height="29" /><span
-          >Raumwerk</span
-        ></strong
-      >
-      <nav aria-label="Mode">
-        <button id="inspect"><i data-lucide="scan"></i>View</button>
-        <button id="walk"><i data-lucide="footprints"></i>Explore</button>
-        <button id="plan" aria-pressed="false">
-          <i data-lucide="drafting-compass"></i
-          ><span id="editLabel">Edit layout</span>
+      <div class="group">
+        <button id="menu" type="button" popovertarget="project" title="Project">
+          <img src="/raumwerk.svg" alt="" width="24" height="24" />
+          <span id="title"></span><i data-lucide="chevron-down"></i>
         </button>
-      </nav>
-      <div class="end">
-        <button id="layers" title="Layers">
-          <i data-lucide="layers"></i><span>Layers</span></button
-        ><button id="files" title="Project">
-          <i data-lucide="folder-open"></i><span>Project</span>
+        <button
+          id="layout"
+          type="button"
+          popovertarget="layouts"
+          title="Layouts"
+        >
+          <i data-lucide="layers"></i><span id="layoutName"></span
+          ><i data-lucide="chevron-down"></i>
+        </button>
+      </div>
+      <nav id="rooms" class="group" aria-label="Rooms"></nav>
+      <div class="group">
+        <button id="undo" type="button" class="icon" title="Undo (Ctrl+Z)">
+          <i data-lucide="undo-2"></i>
+        </button>
+        <button id="redo" type="button" class="icon" title="Redo (Ctrl+Y)">
+          <i data-lucide="redo-2"></i>
+        </button>
+        <hr />
+        <button
+          id="show"
+          type="button"
+          class="icon"
+          popovertarget="visibility"
+          title="What to show"
+        >
+          <i data-lucide="eye"></i>
+        </button>
+        <button id="notes" type="button" aria-expanded="false">
+          <i data-lucide="map-pin"></i><span>Notes</span
+          ><em id="noteCount"></em>
         </button>
       </div>
     </header>
-    <section id="context">
-      <div id="location">
-        <small id="badge">DEMO</small
-        ><select id="room" aria-label="Room">
-          <option value="">All rooms</option></select
-        ><button id="variant" title="Switch layout">
-          <i data-lucide="copy"></i><span id="where"></span>
-        </button>
-      </div>
-      <div id="history">
-        <button id="undo" title="Undo (Ctrl+Z)">
-          <i data-lucide="undo-2"></i></button
-        ><button id="redo" title="Redo (Ctrl+Y)">
-          <i data-lucide="redo-2"></i>
-        </button>
-      </div>
-      <button id="restart" title="Return to start">
-        <i data-lucide="rotate-ccw"></i>Restart
-      </button>
-    </section>
-    <div id="pins"></div>
-    <aside id="panel" hidden>
-      <div class="row">
-        <b tabindex="-1" id="heading"></b
-        ><button form="annotation" id="saveNote">Save</button
-        ><button id="close" title="Close"><i data-lucide="x"></i></button>
-      </div>
 
-      <div id="journal">
-        <button id="newNote">+ Place a pin</button>
-        <p id="emptyNotes">
-          Place a pin on a surface to leave a note or photo. Use Measure to save
-          a distance here.
-        </p>
-        <b id="openCount"></b>
-        <details id="archive">
-          <summary id="archiveCount"></summary>
-          <div id="resolvedEntries"></div>
-        </details>
-        <div id="entries"></div>
-        <button id="handoff">Export notes & project</button>
-        <p>
-          Includes all layouts and photos. Save the private JSON in
-          references/inbox for your local assistant.
-        </p>
-      </div>
-      <form id="annotation">
-        <div id="projection"></div>
-        <p id="anchor"></p>
-        <p id="review"></p>
-        <b id="distance"></b
-        ><label id="fieldRow"
-          >On site (cm)<input
+    <div id="project" class="menu" popover>
+      <p id="privacy"></p>
+      <button id="backup" type="button">
+        <i data-lucide="download"></i>Save a backup
+      </button>
+      <button id="open" type="button">
+        <i data-lucide="upload"></i>Open a backup…
+      </button>
+      <input id="file" type="file" accept=".json" hidden />
+      <button id="glb" type="button">
+        <i data-lucide="box"></i>Export 3D model
+      </button>
+      <button id="previewScan" type="button">
+        <i data-lucide="cuboid"></i>Look at a room scan…
+      </button>
+      <input id="scanFile" type="file" accept=".glb" hidden />
+      <hr />
+      <label class="setting"
+        >Your eye height<span
+          ><input
+            id="height"
             type="number"
-            step="any"
-            min="0.01"
-            id="field"
-            placeholder="Optional"
+            min="100"
+            max="200"
+            step="1"
+          />cm</span
+        ></label
+      >
+      <label class="setting"
+        >Soft shadows<input id="quality" type="checkbox" class="switch"
+      /></label>
+      <hr />
+      <button id="clashes" type="button">
+        <i data-lucide="triangle-alert"></i>Show overlaps<em
+          id="clashCount"
+        ></em>
+      </button>
+      <button id="own" type="button" hidden>
+        <i data-lucide="house"></i>Plan my own home
+      </button>
+      <button id="helpButton" type="button">
+        <i data-lucide="keyboard"></i>Shortcuts
+      </button>
+      <div id="developer">
+        <hr />
+        <label class="setting"
+          >Collision shapes<input
+            id="collisions"
+            type="checkbox"
+            class="switch" /></label
+        ><label class="setting"
+          >Room connections<input
+            id="ports"
+            type="checkbox"
+            class="switch" /></label
+        ><label class="setting"
+          >Frame statistics<input
+            id="performance"
+            type="checkbox"
+            class="switch"
         /></label>
-        <textarea
-          id="comment"
-          rows="3"
-          placeholder="Idea, product link or correction …"
-          aria-label="Note"
-        ></textarea>
-        <div id="previews"></div>
-        <label class="upload"
-          >Attach photos<input
+      </div>
+    </div>
+
+    <div id="layouts" class="menu" popover>
+      <ul id="layoutList"></ul>
+      <hr />
+      <button id="fork" type="button">
+        <i data-lucide="plus"></i>New layout
+      </button>
+    </div>
+
+    <div id="visibility" class="menu" popover>
+      <div id="shows">
+        <button type="button" data-show="everything" aria-pressed="true">
+          <i data-lucide="sofa"></i>Furnished
+        </button>
+        <button type="button" data-show="empty" aria-pressed="false">
+          <i data-lucide="square-dashed"></i>Empty rooms
+        </button>
+        <button type="button" data-show="installations" aria-pressed="false">
+          <i data-lucide="plug"></i>Sockets &amp; pipes
+        </button>
+      </div>
+      <hr />
+      <label class="setting"
+        >Ceiling lamps<input
+          id="showLamps"
+          type="checkbox"
+          class="switch"
+          checked
+      /></label>
+      <label class="setting"
+        >Room names<input id="showNames" type="checkbox" class="switch" checked
+      /></label>
+      <label class="setting"
+        >Note pins<input id="showPins" type="checkbox" class="switch" checked
+      /></label>
+    </div>
+
+    <div id="bar" class="float" role="toolbar" aria-label="Selection" hidden>
+      <div class="tools">
+        <b id="name"></b>
+        <span id="fixed"><i data-lucide="lock"></i>Built in</span>
+        <button id="action" type="button"></button>
+        <button id="rotate" type="button" class="icon" title="Rotate 90° (R)">
+          <i data-lucide="rotate-cw-square"></i>
+        </button>
+        <button
+          id="coloursButton"
+          type="button"
+          class="icon"
+          title="Colour"
+          aria-expanded="false"
+        >
+          <span id="swatch"></span>
+        </button>
+        <button
+          id="sizesButton"
+          type="button"
+          class="icon"
+          title="Exact size"
+          aria-expanded="false"
+        >
+          <i data-lucide="ruler-dimension-line"></i>
+        </button>
+        <button
+          id="ask"
+          type="button"
+          class="icon"
+          title="Note for your assistant (N)"
+        >
+          <i data-lucide="map-pin-plus"></i>
+        </button>
+        <button
+          id="duplicate"
+          type="button"
+          class="icon"
+          title="Duplicate (Ctrl+D)"
+        >
+          <i data-lucide="copy"></i>
+        </button>
+        <button id="remove" type="button" class="icon" title="Remove (Del)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      <div id="colours" hidden>
+        <div id="swatches">
+          <label id="custom" class="swatch" title="Any colour"
+            ><i data-lucide="plus"></i
+            ><input id="tint" type="color" aria-label="Any colour"
+          /></label>
+        </div>
+      </div>
+      <div id="sizes" hidden>
+        <div id="dimensions">
+          <label
+            >Width<input
+              id="width"
+              type="number"
+              min="1"
+              max="2000"
+              step="any" /></label
+          ><label
+            >Depth<input
+              id="depth"
+              type="number"
+              min="1"
+              max="2000"
+              step="any" /></label
+          ><label
+            >Height<input id="tall" type="number" min="1" max="2000" step="any"
+          /></label>
+          <span>cm</span>
+          <button id="resetSize" type="button">Reset</button>
+        </div>
+        <div>
+          <label
+            >Off floor<input
+              id="above"
+              type="number"
+              min="-100"
+              max="1000"
+              step="any"
+          /></label>
+          <span>cm</span>
+          <label
+            >Angle<input
+              id="angle"
+              type="number"
+              min="-360"
+              max="360"
+              step="any"
+          /></label>
+          <span>°</span>
+        </div>
+      </div>
+      <p id="clash" role="status" hidden></p>
+    </div>
+
+    <section id="card" class="float" aria-labelledby="cardTitle" hidden>
+      <div class="head">
+        <b id="cardTitle"></b><span id="anchor"></span>
+        <button id="closeCard" type="button" class="icon" title="Close">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <blockquote id="review">
+        <small>Your assistant</small><span id="reviewText"></span>
+      </blockquote>
+      <textarea id="comment" rows="3" aria-label="Note"></textarea>
+      <label id="fieldRow"
+        >Measured on site<span
+          ><input id="field" type="number" min="0.1" step="any" />cm</span
+        ></label
+      >
+      <div id="previews"></div>
+      <div class="tools">
+        <label class="button" title="Add photos"
+          ><i data-lucide="camera"></i>Photo<input
             id="images"
             type="file"
             multiple
             accept="image/jpeg,image/png,image/webp"
         /></label>
-        <button type="button" id="resolve"></button
-        ><button id="saveNext" type="submit">Save &amp; place next pin</button
-        ><button type="button" id="deleteNote">Delete entry</button>
-      </form>
-      <div id="visibility">
-        <label
-          >Notes & measurements<input type="checkbox" id="showPins" checked
-        /></label>
-      </div>
-      <div id="project">
-        <h3>Layouts</h3>
-        <label>Active<select id="variants"></select></label
-        ><button id="fork">+ Duplicate layout</button
-        ><button id="reset">Reset furniture & actions</button>
-        <h3>Room scan</h3>
-        <button id="previewScan">Open scan · GLB</button
-        ><input id="scanFile" hidden type="file" accept=".glb" />
-        <p>Private preview only. Your scan stays on this device.</p>
-        <h3>Files</h3>
-        <button id="json">Export project · JSON</button
-        ><button id="load">Import project · JSON</button
-        ><input id="file" type="file" accept=".json" hidden /><button id="glb">
-          Export 3D model · GLB
+        <span class="space"></span>
+        <button
+          id="deleteNote"
+          type="button"
+          class="icon"
+          title="Delete this note"
+        >
+          <i data-lucide="trash-2"></i>
         </button>
-        <h3>View</h3>
-        <label
-          >Eye height (m)<input
-            id="height"
-            type="number"
-            step=".01"
-            min="1"
-            max="2"
-            value="1.65" /></label
-        ><label>Shadows<input id="shadow" type="checkbox" /></label
-        ><label>Contact shading<input id="contact" type="checkbox" /></label
-        ><label>Performance<input id="stats" type="checkbox" /></label>
+        <button id="resolve" type="button">
+          <i data-lucide="check"></i><span id="resolveText"></span>
+        </button>
       </div>
-      <div id="object">
-        <button id="editMode"></button>
-        <p id="metadata"></p>
-        <button id="action"></button>
-        <form id="edit">
-          <div class="editBar">
-            <button id="cancelEdit" type="button">Discard</button
-            ><button id="apply">Save changes</button>
-          </div>
-          <div id="dimensions">
-            <div class="sizes">
-              <label
-                >Width · cm<input
-                  type="number"
-                  step="any"
-                  min="0.1"
-                  max="2000"
-                  id="width"
-                  required /></label
-              ><label
-                >Height · cm<input
-                  type="number"
-                  step="any"
-                  min="0.1"
-                  max="2000"
-                  id="sizeY"
-                  required /></label
-              ><label
-                >Depth · cm<input
-                  type="number"
-                  step="any"
-                  min="0.1"
-                  max="2000"
-                  id="depth"
-                  required
-              /></label>
-            </div>
-            <div class="sizes">
-              <button type="button" id="smaller">− 5%</button
-              ><button type="button" id="larger">+ 5%</button>
-            </div>
-          </div>
-          <div class="sizes">
-            <button type="button" id="turnLeft">↶ 90°</button
-            ><button type="button" id="zero">0°</button
-            ><button type="button" id="turnRight">↷ 90°</button>
-          </div>
-          <label
-            >Rotation (°)<input id="angle" type="number" step="any" required
-          /></label>
-          <input
-            aria-label="Rotate"
-            type="range"
-            min="-180"
-            max="180"
-            id="turn"
-          />
+    </section>
 
-          <label
-            >Finish<select id="finish">
-              <option value="">Original</option>
-              <option value="#b78559">Oak</option>
-              <option value="#704632">Walnut</option>
-              <option value="#313638">Charcoal</option>
-              <option value="#b96747">Clay</option>
-              <option value="#526e65">Sage</option>
-              <option value="#ebe4d9">Linen</option>
-            </select></label
-          ><button type="button" id="restoreFinish">
-            Restore original finish</button
-          ><label>Custom tint<input id="tint" type="color" /></label>
-          <label
-            >Right · X (m)<input
-              id="px"
-              type="number"
-              step="any"
-              required /></label
-          ><label
-            >Height · Y (m)<input
-              id="py"
-              type="number"
-              step="any"
-              required /></label
-          ><label
-            >Front · Z (m)<input
-              id="pz"
-              type="number"
-              step="any"
-              required /></label
-          ><label>Snap to 5 cm<input id="snap" type="checkbox" /></label
-          ><button id="remove" type="button">Remove from layout</button>
-        </form>
-      </div>
-      <div id="diagnostics">
-        <label>Colliders<input type="checkbox" id="collisions" /></label
-        ><label>Connections<input type="checkbox" id="ports" /></label>
-        <p id="measurements"></p>
-      </div>
-    </aside>
-    <pre hidden></pre>
-    <output hidden
-      ><span id="instruction" aria-live="polite"></span
-      ><button id="cancelTool">Cancel</button></output
-    >
-    <footer>
-      <div>
-        <button id="orbit"><i data-lucide="box"></i>3D</button
-        ><button id="top">
-          <i data-lucide="panels-top-left"></i>Floor plan
+    <aside id="journal" aria-label="Notes" tabindex="-1" hidden>
+      <div class="head">
+        <b>Notes</b>
+        <button id="closeJournal" type="button" class="icon" title="Close">
+          <i data-lucide="x"></i>
         </button>
       </div>
-      <button id="notes"><i data-lucide="map-pin"></i>Notes</button
-      ><button id="measure" title="Measure distance">
-        <i data-lucide="ruler"></i>Measure
-      </button>
-      <button id="home" title="Reset view"><i data-lucide="focus"></i></button>
-      <button id="info" title="Inspect model">
-        <i data-lucide="activity"></i>
-      </button>
-    </footer>
-    <div id="hint"></div>
-    <div id="play" hidden>
-      <div id="dot"></div>
-      <div id="stick"></div>
-      <button id="use"></button>
-    </div>
-    <dialog id="scanDialog">
-      <div class="row">
-        <strong>Scan preview</strong>
-        <form method="dialog"><button>Close</button></form>
+      <div class="scroll">
+        <div id="emptyNotes">
+          <button id="firstNote" type="button">
+            <i data-lucide="map-pin-plus"></i>Point at what should change
+          </button>
+        </div>
+        <section id="answeredGroup">
+          <h2>Answered <em id="answeredCount"></em></h2>
+          <ul id="answeredList"></ul>
+        </section>
+        <section id="openGroup">
+          <h2>Open <em id="openCount"></em></h2>
+          <ul id="openList"></ul>
+        </section>
+        <details id="doneGroup">
+          <summary>Done <em id="doneCount"></em></summary>
+          <ul id="doneList"></ul>
+        </details>
       </div>
+      <button id="send" type="button" class="primary">
+        <i data-lucide="send"></i><i data-lucide="check"></i
+        ><span id="sendText" role="status"></span>
+      </button>
+    </aside>
+
+    <div id="measured" class="float" hidden>
+      <b id="distance"></b><span id="parts"></span>
+      <button id="keep" type="button" class="icon" title="Save as note">
+        <i data-lucide="map-pin-plus"></i>
+      </button>
+    </div>
+
+    <button id="use" type="button" hidden>
+      <kbd>E</kbd><span id="useText"></span>
+    </button>
+    <p id="hint" role="status" hidden></p>
+    <footer>
+      <div class="group" id="views" role="group" aria-label="View">
+        <button id="top" type="button" title="Floor plan (1)">
+          <i data-lucide="panels-top-left"></i>Plan
+        </button>
+        <button id="orbit" type="button" title="3D overview (2)">
+          <i data-lucide="box"></i>3D
+        </button>
+        <button
+          id="walk"
+          type="button"
+          title="Walk through. Drag onto the plan to start there (3)"
+        >
+          <i data-lucide="person-standing"></i>Walk
+        </button>
+      </div>
+      <div class="group" role="group" aria-label="Tools">
+        <button
+          id="add"
+          type="button"
+          popovertarget="catalog"
+          title="Add furniture (A)"
+        >
+          <i data-lucide="sofa"></i>Add
+        </button>
+        <button
+          id="measure"
+          type="button"
+          title="Measure a distance (M)"
+          aria-pressed="false"
+        >
+          <i data-lucide="ruler"></i>Measure
+        </button>
+        <button
+          id="pin"
+          type="button"
+          title="Pin a note for your assistant (N)"
+          aria-pressed="false"
+        >
+          <i data-lucide="map-pin-plus"></i>Note
+        </button>
+      </div>
+    </footer>
+    <div id="catalog" class="menu" popover>
+      <div id="kinds"></div>
+      <div id="gone" hidden>
+        <hr />
+        <h2><i data-lucide="undo-2"></i>Put back</h2>
+        <div id="removed"></div>
+      </div>
+    </div>
+    <div id="zoom" class="group" role="group" aria-label="Zoom">
+      <button id="closer" type="button" class="icon" title="Zoom in">
+        <i data-lucide="plus"></i>
+      </button>
+      <button id="farther" type="button" class="icon" title="Zoom out">
+        <i data-lucide="minus"></i>
+      </button>
+      <button id="fit" type="button" class="icon" title="Show everything (F)">
+        <i data-lucide="maximize"></i>
+      </button>
+    </div>
+    <svg id="map" role="img" aria-label="Where you are" hidden></svg>
+    <div id="pegman" aria-hidden="true" hidden>
+      <i data-lucide="person-standing"></i>
+    </div>
+    <div id="warning" role="alert" hidden>
+      <span id="warningText"></span
+      ><button id="warningAction" type="button"></button>
+    </div>
+    <div id="toast" role="status" hidden>
+      <span id="toastText"></span
+      ><button id="toastAction" type="button"></button>
+    </div>
+    <pre id="stats" hidden></pre>
+
+    <dialog id="help">
+      <form method="dialog" class="head">
+        <b>Shortcuts</b
+        ><button class="icon" title="Close"><i data-lucide="x"></i></button>
+      </form>
+      <table>
+        <tbody>
+          <tr>
+            <th><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></th>
+            <td>Plan, 3D, Walk</td>
+          </tr>
+          <tr>
+            <th><kbd>M</kbd><kbd>N</kbd></th>
+            <td>Measure, add a note</td>
+          </tr>
+          <tr>
+            <th><kbd>Ctrl</kbd><kbd>Z</kbd></th>
+            <td>Undo</td>
+          </tr>
+          <tr>
+            <th><kbd>F</kbd></th>
+            <td>Fit to the window</td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr>
+            <th><kbd>R</kbd><kbd>Del</kbd></th>
+            <td>Rotate, remove</td>
+          </tr>
+          <tr>
+            <th><kbd>A</kbd><kbd>Ctrl</kbd><kbd>D</kbd></th>
+            <td>Add, duplicate</td>
+          </tr>
+          <tr>
+            <th><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></th>
+            <td>Move 1 cm, with <kbd>Shift</kbd> 10 cm</td>
+          </tr>
+          <tr>
+            <th><kbd>Alt</kbd></th>
+            <td>No snapping</td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr>
+            <th>Double-click</th>
+            <td>Walk there</td>
+          </tr>
+          <tr>
+            <th><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></th>
+            <td>Walk</td>
+          </tr>
+          <tr>
+            <th><kbd>E</kbd></th>
+            <td>Open, close</td>
+          </tr>
+        </tbody>
+      </table>
+    </dialog>
+    <dialog id="scanDialog">
+      <form method="dialog" class="head">
+        <b>Room scan</b
+        ><button class="icon" title="Close"><i data-lucide="x"></i></button>
+      </form>
       <canvas id="scanView"></canvas>
       <p id="scanStatus"></p>
     </dialog>
     <dialog id="photo">
-      <form method="dialog"><button>Close photo</button></form>
+      <form method="dialog" class="head">
+        <button class="icon" title="Close"><i data-lucide="x"></i></button>
+      </form>
       <img alt="Attached photo" />
     </dialog>
-    <script type="module" src="/app/main.ts"></script>
+    <script type="module" src="/app/boot.ts"></script>
   </body>
 </html>

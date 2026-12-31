@@ -1,12 +1,10 @@
 ---
 name: modify-room
-description: Change one room while retaining verified geometry
+description: Change one room while keeping the others
 ---
 
-# Change one room while retaining verified geometry
+Rooms from `home()`: change the number in project.ts. Neighbours follow. Keep room IDs, saved layouts refer to them.
 
-Read [project conventions](../../../docs/modeling/conventions.md).
+Hand-made rooms: read [geometry checks](../../../docs/modeling/conventions.md) and note IDs, ports and measurements first. Change the shared cause of a defect, not each instance. Keep confirmed values, IDs and deliberate differences.
 
-Capture current IDs, ports, measurements and screenshots. Trace the affected parameter into src/rooms and src/components. Change the shared owner of each defect. Verify comparable rooms and preserve intentional differences. Compare transformed endpoints and replay each action in the room.
-
-Avoid reindexing objects or replacing detail with boxes. Finish with unchanged unrelated poses, links and confirmed values.
+Run `pnpm check:home`, replay the user's action and look at the room in Plan, 3D and Walk.

@@ -12,6 +12,20 @@ export const layers = [
   "Debug",
 ] as const;
 export type Layer = (typeof layers)[number];
+// What a look at the bare rooms or at the connections leaves out, and what it
+// points out. Sanitary ware belongs to the furnishing.
+export const looks = {
+  everything: { hide: [], mark: [] },
+  empty: {
+    hide: ["Furniture", "Decoration", "Lighting", "Plumbing"],
+    mark: [],
+  },
+  installations: {
+    hide: ["Furniture", "Decoration"],
+    mark: ["Electrical", "Heating", "Infrastructure"],
+  },
+} satisfies Record<string, { hide: Layer[]; mark: Layer[] }>;
+export type Look = keyof typeof looks;
 export type Measure = {
   id: string;
   value: number;
@@ -57,7 +71,9 @@ export function align(a: Port, b: Port): Pose {
       (k) => Math.abs(a[k] - b[k]) > 0.001,
     )
   )
-    throw Error("Incompatible ports");
+    throw Error(
+      `Openings ${a.id} and ${b.id} do not match. Give both the same type, width, height and depth, and owner: true to only one.`,
+    );
   const yaw = a.yaw + Math.PI - b.yaw;
   return { yaw, p: transform({ p: a.p, yaw }, [-b.p[0], -b.p[1], -b.p[2]]) };
 }
@@ -91,6 +107,8 @@ export type Part = {
   taper?: number;
   path?: V[];
   turn?: V;
+  // Turns the whole part upright, after everything else.
+  spin?: number;
 };
 export type Item = Pose & {
   id: string;
@@ -137,6 +155,43 @@ export function attachedPose(
     yaw: local.yaw + placed.yaw - base.yaw,
   };
 }
+// The same piece once more, as one object with everything attached to it.
+export function duplicate(room: Room, source: Item, id: string, p: V): Item {
+  const attached = room.items.filter(
+    (i) =>
+      (i.parent === source.id || i.extension?.table === source.id) &&
+      !i.extension?.guest &&
+      !i.light,
+  );
+  const parts = [source, ...attached].flatMap((i) => {
+    if (i === source) return i.parts;
+    const at = motion(i, 0),
+      yaw = at.yaw - source.yaw,
+      move = (v: V): V => {
+        const [x, y, z] = transform({ p: at.p, yaw: at.yaw }, v);
+        return transform({ p: [0, 0, 0], yaw: -source.yaw }, [
+          x - source.p[0],
+          y - source.p[1],
+          z - source.p[2],
+        ]);
+      };
+    return i.parts.map((b) => ({
+      ...b,
+      offset: move(b.offset),
+      ...(b.path && { path: b.path.map(move) }),
+      ...(yaw && { spin: yaw + (b.spin ?? 0) }),
+    }));
+  });
+  return {
+    id,
+    name: source.name,
+    layer: source.layer,
+    p,
+    yaw: source.yaw,
+    parts,
+    editable: true,
+  };
+}
 export type Link = {
   kind: "power" | "ethernet" | "fiber" | "heating" | "water" | "drain";
   from: string;
@@ -155,7 +210,6 @@ export type Room = {
 };
 export type Project = {
   // Offer a revised model as a separate layout for a matching handoff.
-  revision?: { name: string; from: Record<string, V> };
   noteReviews?: Record<string, { addressed: boolean; summary: string }>;
   title: string;
   badge: string;
@@ -213,13 +267,17 @@ export function validate(r: Room) {
   const ids = [...r.items, ...r.ports, ...r.measures].map((x) => x.id);
   const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
   if (twice.length)
-    throw Error(`Duplicate ID in ${r.id}: ${[...new Set(twice)].join(", ")}`);
+    throw Error(
+      `Duplicate ID in ${r.id}: ${[...new Set(twice)].join(", ")}. Items, openings and measures of a room each need their own.`,
+    );
   for (const p of r.ports)
     if (
       ![p.width, p.height, p.depth].every((n) => Number.isFinite(n) && n > 0) ||
       p.p[1] !== p.sill
     )
-      throw Error("Invalid port " + p.id);
+      throw Error(
+        `Invalid opening ${r.id}/${p.id}. Sizes must be positive and the height of p equal to sill.`,
+      );
   for (const m of r.measures)
     if (
       !Number.isFinite(m.value) ||
@@ -236,7 +294,9 @@ export function validate(r: Room) {
         ((b.shape === "prism" || b.shape === "slab") &&
           ((b.outline?.length ?? 0) < 3 || (b.solid && !convex(b.outline!))))
       )
-        throw Error(i.id);
+        throw Error(
+          `Invalid part in ${r.id}/${i.id}. Sizes must be positive, solid outlines convex and solid parts without turn.`,
+        );
   for (const i of r.items) {
     const owner = i.parent ?? i.extension?.table;
     if (i.action === "drawer" && !i.parent)
@@ -258,7 +318,9 @@ export function validate(r: Room) {
   }
   for (const l of r.links)
     if (![l.from, l.to].every((id) => r.items.some((i) => i.id === id)))
-      throw Error("Missing endpoint");
+      throw Error(
+        `Link in ${r.id} from ${l.from} to ${l.to} names a missing item.`,
+      );
 }
 export function priority(m: Measure) {
   if (m.source === "manual" && m.confirmed) return 1;

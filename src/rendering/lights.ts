@@ -14,8 +14,8 @@ export function lights(
   sun: T.DirectionalLight,
 ) {
   const roomy = renderer.capabilities.maxTextures >= 32;
-  const all = list.flatMap(({ g, room }) =>
-    g.children
+  const all = list.flatMap(({ lights, room }) =>
+    lights.children
       .filter((c) => c instanceof T.PointLight || c instanceof T.SpotLight)
       .map((object) => ({ object: object as Caster, room })),
   );

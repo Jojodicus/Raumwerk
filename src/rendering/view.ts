@@ -5,6 +5,14 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import type { Part } from "../core/model.ts";
 import { geometry } from "./geometry.ts";
 import { shading, accelerated } from "./shading.ts";
+// Cutting first leaves bumps without neighbours to compare with, which draws
+// black pixels along the cut. The last step of every material is early enough.
+const { ShaderChunk: chunks } = T;
+if (chunks.clipping_planes_fragment) {
+  chunks.dithering_fragment += "\n" + chunks.clipping_planes_fragment;
+  chunks.clipping_planes_fragment = "";
+}
+export const backdrop = "#d5dad5";
 // Phones in either orientation. A narrow desktop window keeps full quality.
 export const compact = Math.min(screen.width, screen.height) <= 700;
 export function view(
@@ -25,7 +33,7 @@ export function view(
   renderer.info.autoReset = false;
   const scene = new T.Scene(),
     model = new T.Group();
-  scene.background = new T.Color("#20262c");
+  scene.background = new T.Color(backdrop);
   const pmrem = new T.PMREMGenerator(renderer),
     room = new RoomEnvironment();
   const environment = pmrem.fromScene(room, 0.04);
@@ -37,7 +45,7 @@ export function view(
     fast = accelerated(renderer);
   const x0 = Math.round(focus.x),
     z0 = Math.round(focus.z);
-  const grid = new T.GridHelper(80, 160, 0x333b41, 0x282f35);
+  const grid = new T.GridHelper(80, 160, 0xc2c9c3, 0xcbd1cb);
   grid.position.set(x0, -0.17, z0);
   // Part of the backdrop. See the compose pass in shading.ts.
   grid.material.depthWrite = false;
@@ -64,10 +72,12 @@ export function view(
   planControls.enableRotate = false;
   planControls.mouseButtons.LEFT = T.MOUSE.PAN;
   planControls.touches.ONE = T.TOUCH.PAN;
-  planControls.minZoom = 0.5;
-  planControls.maxZoom = 16;
+  planControls.minZoom = 0.2;
+  planControls.maxZoom = 12;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.minDistance = 0.5;
+  controls.maxDistance = 70;
+  for (const c of [controls, planControls]) c.zoomToCursor = true;
   function mesh(b: Part, layer: string) {
     const m = new T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>(
       geometry(b, layer),
@@ -75,6 +85,10 @@ export function view(
     if (b.shape !== "tube") m.position.set(...b.offset);
     if (b.turn) m.rotation.set(...b.turn);
     else m.rotation.z = b.tilt ?? 0;
+    if (b.spin)
+      m.quaternion.premultiply(
+        new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), b.spin),
+      );
     // Sockets and handles only cost time in the shadow pass.
     m.castShadow =
       !["sky", "glass", "glow"].includes(b.surface ?? "") &&
@@ -101,54 +115,22 @@ export function view(
     plane.userData.transient = true;
     return plane;
   }
-  let footprint: [number, number] | undefined;
+  // Half the visible height of the plan at zoom 1, in metres.
+  const half = 5;
   function resize() {
     const a = innerWidth / innerHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio, compact ? 1.35 : 2));
     renderer.setSize(innerWidth, innerHeight);
     eye.aspect = orbit.aspect = a;
-    const h = Math.max(3, 4.9 / a, deep * 1.3, (across + 0.6) / a);
-
-    Object.assign(top, { left: -h * a, right: h * a, top: h, bottom: -h });
+    Object.assign(top, {
+      left: -half * a,
+      right: half * a,
+      top: half,
+      bottom: -half,
+    });
     for (const c of [eye, orbit, top]) c.updateProjectionMatrix();
   }
-  function preset(x = focus.x, z = focus.z, isolated?: [number, number]) {
-    footprint = isolated;
-    controls.target.set(x, 0.85, z);
-    orbit.position
-      .copy(controls.target)
-      .add(
-        new T.Vector3(3.5, 8, 11).multiplyScalar(
-          (isolated ? 1 : wide) *
-            Math.max(
-              isolated ? 0.76 : 0.9,
-              ((isolated ? 0.64 : 1) * (orbit.aspect < 0.7 ? 1.32 : 1.52)) /
-                orbit.aspect,
-            ),
-        ),
-      );
-    // Reserve room for the wall thickness and fixed header and tools.
-    top.zoom = isolated
-      ? Math.min(
-          (1.84 * top.right) / (isolated[0] + 0.65),
-          (2 * top.top * Math.max(0.45, 1 - 245 / innerHeight)) /
-            (isolated[1] + 0.65),
-        )
-      : 1;
-    top.updateProjectionMatrix();
-    top.position.set(x, 14, z);
-    top.up.set(0, 0, -1);
-    planControls.target.set(x, 0, z);
-    planControls.update();
-    controls.update();
-  }
   resize();
-  preset();
-  addEventListener("resize", () => {
-    resize();
-    if (document.activeElement?.matches("input,textarea")) return;
-    preset(controls.target.x, controls.target.z, footprint);
-  });
   addEventListener("pagehide", (e) => {
     if (e.persisted) return;
     controls.dispose();
@@ -176,7 +158,7 @@ export function view(
     top,
     controls,
     planControls,
-    preset,
+    resize,
     mesh,
     fast,
     contact: !compact && fast,

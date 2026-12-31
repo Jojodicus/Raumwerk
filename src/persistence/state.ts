@@ -1,7 +1,7 @@
 import { canEdit } from "../core/model.ts";
 import { kinds } from "../components/catalog.ts";
 import { z } from "zod";
-import type { Item, Project } from "../core/model.ts";
+import type { Item } from "../core/model.ts";
 const num = z.number().min(-100).max(100);
 const point = z.strictObject({
   room: z.string(),
@@ -10,17 +10,20 @@ const point = z.strictObject({
   world: z.tuple([num, num, num]),
   snapped: z.boolean(),
 });
+export const photo = z
+  .string()
+  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/);
 const note = z.strictObject({
   id: z.string(),
   start: point,
   end: point.optional(),
   text: z.string(),
   resolved: z.boolean().optional(),
-  photos: z.array(
-    z.string().regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/),
-  ),
+  photos: z.array(photo),
   modelMeters: z.number().nonnegative().optional(),
   fieldMeters: z.number().positive().optional(),
+  // From the assistant, to the text as it was then.
+  answer: z.strictObject({ text: z.string(), to: z.string() }).optional(),
 });
 export type Note = z.infer<typeof note>;
 export type Anchor = Note["start"];
@@ -28,14 +31,16 @@ export type Anchor = Note["start"];
 const action = z.union([z.boolean(), z.literal("back")]);
 export type Action = z.infer<typeof action>;
 const variant = z.strictObject({
-  notes: z.array(note).default([]),
   name: z.string().trim().min(1).max(48),
+  by: z.literal("assistant").optional(),
   actions: z.record(z.string(), action),
   additions: z
     .array(
       z.strictObject({
         id: z.string().regex(/^[^/]+\/added-[a-f0-9-]+$/),
-        kind: z.enum(kinds),
+        // From the catalog, or a copy of a piece in the model.
+        kind: z.enum(kinds).optional(),
+        of: z.string().optional(),
         p: z.tuple([num, num, num]),
       }),
     )
@@ -63,22 +68,88 @@ const variant = z.strictObject({
 });
 const schema = z
   .strictObject({
-    version: z.literal(1),
+    version: z.literal(2),
     active: z.int().nonnegative(),
+    // Notes belong to the home, whatever layout is shown.
+    notes: z.array(note),
     variants: z.array(variant).min(1),
   })
   .refine((s) => !!s.variants[s.active]);
 export type State = z.infer<typeof schema>;
-export const parse = (s: string) => schema.parse(JSON.parse(s));
-export const initial = (): State => ({
-  version: 1,
-  active: 0,
-  variants: [{ name: "Original", notes: [], actions: {}, edits: {} }],
+// Files of the first version repeated all notes in every layout. Copies that
+// say the same are joined, and whatever differs is kept as a note of its own.
+const first = z.object({
+  version: z.literal(1),
+  active: z.int().nonnegative(),
+  variants: z.array(z.looseObject({ notes: z.array(note).default([]) })),
 });
+function upgrade(value: unknown): unknown {
+  const old = first.safeParse(value).data;
+  if (!old) return value;
+  const { active, variants } = old,
+    all: Note[] = [],
+    origin = new Map<Note, string>();
+  const fits = (a: unknown, b: unknown) => !a || !b || a === b;
+  for (const { notes } of [variants[active], ...variants].filter((v) => !!v))
+    for (const n of notes) {
+      const twin = all.find(
+        (o) =>
+          origin.get(o) === n.id &&
+          fits(o.text.trim(), n.text.trim()) &&
+          fits(o.fieldMeters, n.fieldMeters),
+      );
+      if (twin) {
+        twin.text ||= n.text;
+        twin.photos = [...new Set([...twin.photos, ...n.photos])];
+        twin.fieldMeters ??= n.fieldMeters;
+        twin.resolved ??= n.resolved;
+        continue;
+      }
+      const taken = all.some((o) => o.id === n.id);
+      const kept = { ...n, id: taken ? `${n.id}-${all.length}` : n.id };
+      origin.set(kept, n.id);
+      all.push(kept);
+    }
+  return {
+    version: 2,
+    active,
+    notes: all,
+    variants: variants.map((v) =>
+      Object.fromEntries(Object.entries(v).filter(([key]) => key !== "notes")),
+    ),
+  };
+}
+export const outdated = (s: string) =>
+  (JSON.parse(s) as { version?: number }).version === 1;
+// One broken photo must not cost the layouts.
+export const parse = (s: string) =>
+  schema.parse(
+    upgrade(
+      JSON.parse(s, (key, value: unknown) =>
+        key === "photos" && Array.isArray(value)
+          ? value.filter((v) => photo.safeParse(v).success)
+          : value,
+      ),
+    ),
+  );
+export const initial = (): State => ({
+  version: 2,
+  active: 0,
+  notes: [],
+  variants: [{ name: "Original", actions: {}, edits: {} }],
+});
+// Photos are large and never change, so they are neither copied nor checked.
+export const copy = (s: State): State => ({
+  ...s,
+  notes: [...s.notes],
+  variants: structuredClone(s.variants),
+});
+export const check = (s: State) =>
+  schema.parse({ ...s, notes: s.notes.map((n) => ({ ...n, photos: [] })) });
 export function fork(s: State, name: string) {
-  const v = structuredClone(s.variants[s.active]);
-  v.name = name;
-  s.active = s.variants.push(variant.parse(v)) - 1;
+  const next = { ...structuredClone(s.variants[s.active]), name };
+  delete next.by;
+  s.active = s.variants.push(next) - 1;
 }
 export function powered(
   links: { from: string; to: string; kind: string }[],
@@ -92,22 +163,4 @@ export function powered(
 }
 export function effective(i: Item, id: string, s: State) {
   return canEdit(i) ? { ...i, ...s.variants[s.active].edits[id] } : i;
-}
-
-// Keep the handoff intact. Only release the placements that were revised.
-export function reviewedLayout(s: State, project: Project) {
-  const r = project.revision;
-  if (!r || s.variants.some((v) => v.name === r.name)) return s;
-  const edits = s.variants[s.active].edits;
-  if (
-    !Object.entries(r.from).every(([id, p]) =>
-      p.every((n, k) => edits[id]?.p[k] === n),
-    )
-  )
-    return s;
-  const next = structuredClone(s);
-  fork(next, r.name);
-  for (const id of Object.keys(r.from))
-    delete next.variants[next.active].edits[id];
-  return next;
 }

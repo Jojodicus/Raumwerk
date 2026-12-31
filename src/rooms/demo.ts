@@ -13,19 +13,29 @@ export function shell(
   const t = 0.16,
     gap = 1.1,
     top = 2.2,
-    x = owner ? w + t / 2 : -t / 2;
+    x = owner ? w + t / 2 : -t / 2,
+    // Front and back close the corners. The owner covers the shared one.
+    from = owner ? -t : 0,
+    long = w + t - from;
   const items = [
     k.floor(w, d),
     k.ceiling(w, d, h),
     k.wall(
       "back",
-      [w / 2, 0, -t / 2],
+      [from, 0, -t / 2],
       0,
       [0, 0, -1],
-      w,
+      long,
       h,
       t,
-      k.opening(w, h, t, 2.4, 2.32, 0.82),
+      k.wallRun(long, h, t, [
+        {
+          from: w / 2 - 1.2 - from,
+          to: w / 2 + 1.2 - from,
+          sill: 0.82,
+          top: 2.32,
+        },
+      ]),
     ),
     {
       ...item(
@@ -36,7 +46,7 @@ export function shell(
       ),
       cut: [0, 0, -1] as V,
     },
-    k.wall("front", [w / 2, 0, d + t / 2], 0, [0, 0, 1], w, h, t),
+    k.wall("front", [from + long / 2, 0, d + t / 2], 0, [0, 0, 1], long, h, t),
     k.wall(
       "outside",
       [owner ? -t / 2 : w + t / 2, 0, d / 2],
@@ -89,7 +99,7 @@ export function shell(
       [0.46, 0, 0.43],
       [
         {
-          ...box([0.42, 0.45, 0.42], "#a35439", [0, 0.225, 0], false),
+          ...box([0.42, 0.45, 0.42], "#a35439", [0, 0.225, 0]),
           shape: "pot",
         },
         ...Array.from({ length: 21 }, (_, j) => ({

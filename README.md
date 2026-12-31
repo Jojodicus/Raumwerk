@@ -4,11 +4,18 @@
 
 ![Raumwerk showing two furnished demo rooms in the 3D planner](docs/hero.png)
 
-[Plan your own home](docs/start.md) · [Copy a prompt](docs/prompts.md) · [Developer guide](CONTRIBUTING.md)
+## Start
 
-## Try it locally
+Paste this into a coding assistant such as Claude Code, Codex or Gemini CLI:
 
-With Node.js 26 and pnpm 12 installed, run
+> Clone https://github.com/Jojodicus/Raumwerk and follow its AGENTS.md. Install what is missing, start the demo and give me the address.
+
+Then tell it about [your own home](docs/start.md).
+
+<details>
+<summary>Or start it yourself</summary>
+
+With Node.js 26 and pnpm 12:
 
 ```sh
 git clone https://github.com/Jojodicus/Raumwerk.git
@@ -17,14 +24,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the printed address. Drag the coffee table, try **Measure**, or choose **Explore** and press **E** to open the door.
+</details>
 
-## Plan your own home
+The app uploads nothing. Your assistant may send files it reads to its provider.
 
-1. Run `pnpm workspace`, then `pnpm dev:private`.
-2. Drop scans, photos, links and ideas into `references/inbox`. No sorting needed.
-3. Tell your coding assistant: **"Sort my inbox."**
-
-[Next steps](docs/start.md). No account or backend. Your files stay out of this repository.
-
-[MIT](LICENSE) · Keep real homes and photos private.
+[Developer guide](CONTRIBUTING.md) · [MIT](LICENSE) · Keep real homes and photos private.

@@ -184,7 +184,7 @@ export function wallRun(
   };
   let x = 0;
   for (const g of gaps) {
-    if (g.from < x || g.to <= g.from || g.to > length)
+    if (g.from < x - 1e-9 || g.to <= g.from || g.to > length + 1e-9)
       throw Error("Openings must be ordered and inside the wall");
     const sill = g.sill ?? 0;
     if (g.from > x) column(x, g.from, [0, 0]);

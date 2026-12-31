@@ -1,16 +1,18 @@
-import { project } from "#project";
+import { project as home } from "#project";
 import * as T from "three";
-import { el, panel } from "./ui";
-import type { editor } from "./editor";
-import type { Anchor, Note } from "../persistence/state";
+import { Check, X } from "lucide";
+import type { Layouts } from "./layouts";
+import { photo, type Anchor, type Note } from "../persistence/state";
 import { apartment } from "../rooms/assembly";
 import type { Entity } from "../rendering/entities";
 import { transform } from "../core/model";
-import { cm, pinLayer, midpoint } from "./pins";
+import { cm, dock, project, sheet, undock } from "./overlay";
+import { length, midpoint, pinLayer } from "./pins";
+import { copyText, el, field, iconButton, make, toast, wake } from "./ui";
 function describe(a: Anchor) {
   const room = apartment.find((x) => x.room.id === a.room)?.room;
   const object = room?.items.find((i) => room.id + "/" + i.id === a.object);
-  return (room?.name ?? a.room) + " · " + (object?.name ?? a.object);
+  return (room?.name ?? a.room) + " · " + (object?.name ?? "added piece");
 }
 export function anchor(
   hit: T.Intersection,
@@ -57,237 +59,380 @@ export function anchor(
     snapped,
   };
 }
+// Drawn again at a sensible size, which also leaves the location behind.
+async function shrink(file: File) {
+  try {
+    const picture = await createImageBitmap(file),
+      scale = Math.min(1, 2000 / Math.max(picture.width, picture.height));
+    const canvas = make("canvas", {
+      width: Math.max(1, Math.round(picture.width * scale)),
+      height: Math.max(1, Math.round(picture.height * scale)),
+    });
+    const pen = canvas.getContext("2d")!;
+    pen.fillStyle = "white";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    picture.close();
+    return photo.safeParse(canvas.toDataURL("image/jpeg", 0.88)).data;
+  } catch {
+    return undefined;
+  }
+}
+// Requests to the assistant, pinned to the place they are about. Everything is
+// saved while typing.
 export function notebook(
-  edit: ReturnType<typeof editor>,
-  camera: () => T.Camera,
-  locate: (point: T.Vector3) => void,
-  place: () => void,
-  show: (note?: Note) => void,
+  plan: Layouts,
+  locate: (point: T.Vector3, room: string) => void,
+  settle: () => void,
+  link: { connected: () => boolean; call: () => Promise<boolean> },
 ) {
-  const records = () => edit.state.variants[edit.state.active].notes;
-  const review = (n: Note) => project.noteReviews?.[n.id];
-  const resolved = (n: Note) => n.resolved ?? review(n)?.addressed ?? false;
-  const list = el("entries"),
-    paintPins = pinLayer(open, resolved);
-  let draft: Note | undefined, previous: Note[] | undefined;
-  function editing() {
-    return !!draft && !el("panel").hidden && !el("annotation").hidden;
+  const request = "Review my notes";
+  const records = () => plan.state.notes;
+  // An answer counts until the note says something else.
+  const review = (n: Note) =>
+    n.answer?.to === n.text ? n.answer.text : home.noteReviews?.[n.id]?.summary;
+  const done = (n: Note) =>
+    n.resolved ?? home.noteReviews?.[n.id]?.addressed ?? false;
+  const state = (n: Note) =>
+    done(n) ? "done" : review(n) ? "answered" : "open";
+  const paintPins = pinLayer(open);
+  let draft: Note | undefined,
+    dirty = false,
+    touched = false,
+    timer = 0;
+  const card = el("card"),
+    journal = el("journal"),
+    text = el<HTMLTextAreaElement>("comment");
+  const worth = (n: Note) =>
+    !!(n.text.trim() || n.photos.length || n.end || n.fieldMeters);
+  function commit() {
+    clearTimeout(timer);
+    if (!draft || !dirty) return;
+    dirty = false;
+    // An emptied note keeps its place until it is closed.
+    if (known(draft) || worth(draft))
+      plan.note(draft.id, structuredClone(draft), "note:" + draft.id);
   }
-  let dirty = false;
-  el("annotation").oninput = () => {
-    dirty = true;
-  };
-  function leave() {
-    if (!editing()) return true;
-    if (
-      (dirty || el("saveNote").disabled) &&
-      !confirm("Discard unsaved note or measurement?")
-    )
-      return false;
+  const deleted = new Set<string>();
+  const known = (n: Note) => records().some((r) => r.id === n.id);
+  plan.before(commit);
+  function touch() {
+    dirty = touched = true;
+    clearTimeout(timer);
+    timer = window.setTimeout(commit, 600);
+  }
+  // Back to the list when the note was opened there and covered it.
+  let listed = false;
+  function close() {
+    commit();
+    const last = draft;
     draft = undefined;
-    edit.select();
-    show();
-    el("notes").focus();
-    return true;
+    // Only what was emptied here goes away.
+    if (last && touched && known(last) && !worth(last)) discard(last);
+    touched = false;
+    if (last && listed) list(true);
+    listed = false;
+    // Hidden fields keep the keyboard until the next frame.
+    text.blur();
+    card.hidden = true;
+    wake();
   }
-  function previews() {
+  addEventListener("pagehide", commit);
+  function photos() {
     el("previews").replaceChildren(
       ...(draft?.photos ?? []).map((src, i) => {
-        const btn = document.createElement("button"),
-          img = new Image();
-        img.src = src;
-        btn.type = "button";
-        btn.title = "View photo";
-        img.alt = "Photo " + (i + 1);
-        btn.append(img);
-        btn.onclick = () => {
-          const dialog = document.querySelector<HTMLDialogElement>("#photo")!;
+        const view = make(
+          "button",
+          { type: "button", title: "View photo" },
+          make("img", { src, alt: "Photo " + (i + 1) }),
+        );
+        view.onclick = () => {
+          const dialog = el<HTMLDialogElement>("photo");
           dialog.querySelector("img")!.src = src;
           dialog.showModal();
         };
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.title = "Remove photo";
-        remove.textContent = "×";
-        remove.onclick = () => {
-          dirty = true;
-          draft?.photos.splice(i, 1);
-          previews();
-        };
-        const pair = document.createElement("div");
-        pair.append(btn, remove);
-        return pair;
+        return make(
+          "div",
+          {},
+          view,
+          iconButton(X, "Remove photo", () => {
+            draft?.photos.splice(i, 1);
+            touch();
+            photos();
+          }),
+        );
       }),
     );
   }
   function open(n: Note) {
-    edit.select();
-    dirty = false;
+    if (draft?.id !== n.id) {
+      close();
+      undock(card);
+      settle();
+    }
     draft = structuredClone(n);
-    show(n);
     const index = records().findIndex((r) => r.id === n.id);
-    panel(
-      "annotation",
-      (n.end ? "Measurement" : "Note") +
-        " " +
-        (index < 0 ? records().length + 1 : index + 1),
-    );
-    el("panel").classList.toggle(
-      "left",
-      midpoint(n).project(camera()).x > 0.15,
-    );
-    el("anchor").textContent = [n.start, n.end]
-      .filter(Boolean)
-      .map((a) => describe(a!) + (a!.snapped ? " · snapped" : ""))
-      .join(" → ");
-    el("fieldRow").hidden = !n.end;
-    const delta = n.end
-      ? new T.Vector3(...n.start.world).sub(new T.Vector3(...n.end.world))
-      : null;
-    el("distance").textContent = delta ? "Model · " + cm(delta.length()) : "";
-    el("projection").textContent = delta
-      ? "Horizontal " +
-        cm(Math.hypot(delta.x, delta.z)) +
-        " · Vertical " +
-        cm(Math.abs(delta.y))
-      : "";
-    el("field").value = n.fieldMeters ? String(n.fieldMeters * 100) : "";
-    el("comment").value = n.text;
-    el("deleteNote").hidden = el("resolve").hidden = index < 0;
+    const fresh = index < 0;
+    card.hidden = false;
+    el("cardTitle").textContent = n.end
+      ? cm(length(n))
+      : "Note " + (fresh ? records().length + 1 : index + 1);
+    el("anchor").textContent = describe(n.start);
     el("review").hidden = !review(n);
-    el("review").textContent = review(n)?.summary ?? "";
-    el("resolve").textContent = resolved(n) ? "Reopen pin" : "Mark addressed";
-    el("resolve").onclick = () => save(false, false, !resolved(n));
-    el("panel").scrollTop = 0;
-    previews();
-    if (index < 0 && !n.end) el("comment").focus({ preventScroll: true });
-    else el("heading").focus({ preventScroll: true });
+    el("reviewText").textContent = review(n) ?? "";
+    text.value = n.text;
+    text.placeholder = review(n)
+      ? "Reply, or mark it as done"
+      : n.end
+        ? "What is this distance for?"
+        : "What should change here?";
+    el("fieldRow").hidden = !n.end;
+    field("field").value = n.fieldMeters
+      ? String(+(n.fieldMeters * 100).toFixed(1))
+      : "";
+    el("resolveText").textContent = fresh
+      ? "Save"
+      : done(n)
+        ? "Reopen"
+        : "Done";
+    photos();
+    wake();
+    if (fresh) text.focus({ preventScroll: true });
   }
-  el("images").onchange = async () => {
+  text.oninput = () => {
+    if (!draft) return;
+    draft.text = text.value;
+    // An answer to a finished note opens it again.
+    if (done(draft)) draft.resolved = false;
+    if (known(draft)) el("resolveText").textContent = "Done";
+    touch();
+  };
+  field("field").oninput = () => {
+    if (!draft) return;
+    const value = +field("field").value;
+    draft.fieldMeters = value > 0 ? value / 100 : undefined;
+    touch();
+  };
+  field("images").onchange = async () => {
     const current = draft;
     if (!current) return;
-    const files = Array.from(el("images").files ?? []);
-    el("saveNext").disabled = el("saveNote").disabled = true;
-    try {
-      for (const file of files) {
-        if (!["image/jpeg", "image/webp", "image/png"].includes(file.type))
-          throw Error();
-        const url = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        current.photos.push(url);
+    const files = Array.from(field("images").files ?? []);
+    field("images").value = "";
+    for (const file of files) {
+      if (!["image/jpeg", "image/webp", "image/png"].includes(file.type)) {
+        toast("Use JPEG, PNG or WebP");
+        continue;
       }
-    } catch {
-      alert("Choose JPEG, PNG or WebP.");
-    } finally {
-      el("images").value = "";
-      el("saveNext").disabled = el("saveNote").disabled = false;
-      previews();
+      const url = await shrink(file);
+      if (!url) {
+        toast("This photo cannot be read");
+        continue;
+      }
+      if (draft?.id === current.id) {
+        draft.photos.push(url);
+        touch();
+        photos();
+      } else if (!deleted.has(current.id)) {
+        // The note was closed in the meantime.
+        const kept = records().find((r) => r.id === current.id) ?? current;
+        plan.note(current.id, { ...kept, photos: [...kept.photos, url] });
+      }
     }
   };
-  function save(remove: boolean, next = false, status?: boolean) {
-    if (!draft || el("saveNote").disabled) return;
-    const note = {
-      ...draft,
-      text: el("comment").value,
-      resolved: status ?? (dirty && resolved(draft) ? false : draft.resolved),
-      fieldMeters:
-        draft.end && el("field").value ? +el("field").value / 100 : undefined,
-    };
-    if (
-      edit.change((s) => {
-        const notes = s.variants[s.active].notes;
-        const index = notes.findIndex((n) => n.id === note.id);
-        if (index < 0) {
-          if (!remove) notes.push(note);
-        } else notes.splice(index, 1, ...(remove ? [] : [note]));
-      })
-    ) {
-      draft = undefined;
-      edit.select();
-      if (next) place();
-      else el("notes").click();
-    }
+  function resolve(n: Note) {
+    commit();
+    const current = records().find((r) => r.id === n.id)!,
+      resolved = !done(current);
+    plan.note(n.id, { ...current, resolved });
+    if (resolved) toast("Note done", ["Undo", plan.undo]);
   }
-  el("annotation").onsubmit = (ev) => {
-    ev.preventDefault();
-    save(false, (ev as SubmitEvent).submitter === el("saveNext"));
+  function discard(n: Note) {
+    deleted.add(n.id);
+    plan.note(n.id);
+    toast("Note deleted", ["Undo", plan.undo]);
+  }
+  el("resolve").onclick = () => {
+    const current = draft!,
+      finish = known(current) && worth(current);
+    close();
+    if (finish) resolve(current);
   };
-  el("deleteNote").onclick = () => save(true);
-  el("newNote").onclick = place;
-  el("handoff").onclick = () => el("json").click();
-  el("notes").onclick = () => {
-    edit.select();
-    show();
-    panel("journal", "Notes & measurements");
-    el("newNote").focus();
+  el("deleteNote").onclick = () => {
+    const current = draft!;
+    deleted.add(current.id);
+    dirty = false;
+    clearTimeout(timer);
+    draft = undefined;
+    close();
+    if (known(current)) discard(current);
   };
+  el("closeCard").onclick = close;
+  card.onkeydown = (ev) => {
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) close();
+  };
+  const notes = el("notes");
+  function list(show: boolean) {
+    journal.hidden = !show;
+    notes.setAttribute("aria-expanded", String(show));
+    document.body.classList.toggle("reading", show);
+    if (show) journal.focus({ preventScroll: true });
+    else if (journal.contains(document.activeElement)) notes.focus();
+    wake();
+  }
+  el("firstNote").onclick = () => {
+    list(false);
+    el("pin").click();
+  };
+  notes.onclick = () => list(!!journal.hidden);
+  el("closeJournal").onclick = () => list(false);
   function rebuild() {
-    previous = records();
-    el("emptyNotes").hidden = !!previous.length;
-    const closed = previous.filter(resolved).length;
-    el("archive").hidden = !closed;
-    el("archiveCount").textContent = "Addressed · " + closed;
-    el("openCount").textContent = previous.length
-      ? "Open · " + (previous.length - closed)
-      : "";
-    list.replaceChildren();
-    el("resolvedEntries").replaceChildren();
-    previous.forEach((n, i) => {
-      const entry = document.createElement("button"),
-        title = document.createElement("b"),
-        details = document.createElement("span");
-      title.textContent =
-        i + 1 + " · " + (n.text.trim() || (n.end ? "Measurement" : "Note"));
-      details.textContent = [
-        describe(n.start),
-        review(n)?.summary,
-        n.end
-          ? cm(
-              new T.Vector3(...n.start.world).distanceTo(
-                new T.Vector3(...n.end.world),
+    const all = records().map((note, i) => ({
+      note,
+      number: i + 1,
+      state: state(note),
+    }));
+    const count = all.filter((n) => n.state !== "done").length;
+    el("noteCount").textContent = count ? String(count) : "";
+    for (const kind of ["answered", "open", "done"]) {
+      const some = all.filter((n) => n.state === kind);
+      el(kind + "Group").hidden = !some.length;
+      el(kind + "Count").textContent = String(some.length);
+      el(kind + "List").replaceChildren(
+        ...some.map(({ note, number }) => {
+          const entry = make(
+            "button",
+            {
+              type: "button",
+              onclick: () => {
+                const small = sheet();
+                if (small) list(false);
+                locate(midpoint(note), note.start.room);
+                open(note);
+                listed = small;
+              },
+            },
+            make("em", { textContent: String(number) }),
+            make(
+              "span",
+              {},
+              make("b", {
+                textContent:
+                  note.text.trim() ||
+                  (note.end ? cm(length(note)) : "Photo note"),
+              }),
+              make("small", {
+                textContent: [
+                  describe(note.start),
+                  note.end && cm(length(note)),
+                  note.photos.length &&
+                    note.photos.length +
+                      (note.photos.length === 1 ? " photo" : " photos"),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              }),
+              ...(review(note)
+                ? [make("q", { textContent: review(note)! })]
+                : []),
+            ),
+          );
+          const row = make("li", {}, entry);
+          if (kind !== "done")
+            row.append(
+              iconButton(Check, "Mark note " + number + " as done", () =>
+                resolve(note),
               ),
-            )
-          : "",
-        n.photos.length
-          ? n.photos.length + " photo" + (n.photos.length === 1 ? "" : "s")
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      entry.append(title, details);
-      entry.onclick = () => {
-        if (el("room").value && el("room").value !== n.start.room) {
-          el("room").value = "";
-          el("room").dispatchEvent(new Event("change"));
-        }
-        locate(midpoint(n));
-        open(n);
-      };
-      (resolved(n) ? el("resolvedEntries") : list).append(entry);
-    });
+            );
+          return row;
+        }),
+      );
+    }
+    el("emptyNotes").hidden = !!all.length;
+    el("send").hidden = !count || !link.connected();
+    // Something is new, so it can be sent again.
+    el("sendText").textContent = "Send to assistant";
+    el("send").classList.remove("sent");
+    if (!draft || dirty) return;
+    // The open note follows undo and the list.
+    const saved = records().find((n) => n.id === draft!.id);
+    if (saved && JSON.stringify(saved) !== JSON.stringify(draft)) open(saved);
+    else if (!saved && worth(draft)) {
+      draft = undefined;
+      card.hidden = true;
+    }
   }
+  plan.listen(rebuild);
+  // The assistant reads the shared file. A waiting one is called directly.
+  el("send").onclick = async () => {
+    close();
+    const heard = await link.call(),
+      copied = !heard && (await copyText(request));
+    el("sendText").textContent = heard
+      ? "Your assistant is on it"
+      : copied
+        ? "Copied. Paste it to your assistant"
+        : `Tell your assistant: ${request}`;
+    el("send").classList.add("sent");
+  };
   return {
-    editing,
-    leave,
+    close,
+    get active() {
+      return draft;
+    },
+    get listed() {
+      return !journal.hidden;
+    },
+    hideList: () => list(false),
+    showList: () => list(true),
+    rebuild,
     create(a: Anchor, b?: Anchor) {
-      open({
+      const note: Note = {
         id: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
         start: a,
-        end: b,
         text: "",
         photos: [],
-        modelMeters: b
-          ? new T.Vector3(...a.world).distanceTo(new T.Vector3(...b.world))
-          : undefined,
-      });
+      };
+      if (b) {
+        note.end = b;
+        note.modelMeters = length(note);
+      }
+      open(note);
+      if (b) {
+        dirty = true;
+        commit();
+      }
     },
-    paint(hide: boolean) {
-      if (records() !== previous) rebuild();
-      paintPins(records(), camera(), hide, editing() ? draft : undefined);
+    paint(
+      camera: T.Camera,
+      show: boolean,
+      room: string,
+      reachable: (p: T.Vector3) => boolean,
+    ) {
+      const all = records().map((note, i) => ({
+        note,
+        number: i + 1,
+        state: state(note),
+      }));
+      if (draft && !all.some((n) => n.note.id === draft!.id))
+        all.push({ note: draft, number: all.length + 1, state: "open" });
+      paintPins(
+        all.filter(
+          ({ note, state: s }) =>
+            note.id === draft?.id ||
+            (show && s !== "done" && (!room || room === note.start.room)),
+        ),
+        camera,
+        draft?.id,
+        reachable,
+      );
+      if (!draft || card.hidden) return;
+      const at = project(midpoint(draft), camera);
+      if (at)
+        dock(card, [
+          { x: at.x - 10, y: at.y - 56 },
+          { x: at.x + 10, y: at.y + 8 },
+        ]);
     },
   };
 }
+export type Notebook = ReturnType<typeof notebook>;

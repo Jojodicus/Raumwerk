@@ -1,18 +1,21 @@
-import { furniture } from "../components/catalog";
+import { furniture, type Kind } from "../components/catalog";
 import { finishes } from "./finishes";
 import { projectBoards } from "./geometry";
 import { parquet } from "./parquet";
 import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { apartment } from "../rooms/assembly";
 import {
   attachedPose,
   canEdit,
+  duplicate,
   motion,
   transform,
   type Item,
 } from "../core/model";
 import { effective, powered, type State } from "../persistence/state";
 import type { physics } from "../physics/world";
+import { lintel, section, swing } from "./plan";
 import type { view } from "./view";
 function lamp(power: number) {
   const light = new T.PointLight("#fff0dc", power, 9, 1.8);
@@ -35,6 +38,44 @@ function shadow(light: T.SpotLight | T.PointLight) {
   light.shadow.radius = 4;
   light.shadow.camera.near = 0.05;
 }
+// Parts are picked one by one but drawn together, one mesh for each finish.
+export const picking = 1;
+type Solid = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+function batches(
+  parts: { mesh: Solid; b: Item["parts"][number]; lintel: boolean }[],
+) {
+  const groups = new Map<string, Solid[]>();
+  for (const { mesh, b, lintel } of parts) {
+    // Panes are sorted by distance, mirrors carry their reflection.
+    if (b.surface === "glass" || b.surface === "mirror") continue;
+    const key = [mesh.material.uuid, mesh.castShadow, b.surface, lintel].join();
+    groups.set(key, [...(groups.get(key) ?? []), mesh]);
+  }
+  return [...groups.values()]
+    .filter((sources) => sources.length > 1)
+    .map((sources) => {
+      const indexed = sources.every(({ geometry: g }) => g.index);
+      const pieces = sources.map((m) => {
+        m.updateMatrix();
+        m.layers.set(picking);
+        const g =
+          indexed || !m.geometry.index
+            ? m.geometry.clone()
+            : m.geometry.toNonIndexed();
+        return g.applyMatrix4(m.matrix);
+      });
+      const mesh: Solid = new T.Mesh(
+        mergeGeometries(pieces),
+        sources[0].material,
+      );
+      for (const g of pieces) g.dispose();
+      mesh.castShadow = sources[0].castShadow;
+      mesh.receiveShadow = true;
+      // Exports take the parts.
+      mesh.userData.transient = true;
+      return { mesh, source: sources[0] };
+    });
+}
 export function entities(
   v: ReturnType<typeof view>,
   sim: Awaited<ReturnType<typeof physics>>,
@@ -45,6 +86,7 @@ export function entities(
     { room, pose }: (typeof apartment)[number],
     item: Item,
     added = false,
+    origin?: { kind?: Kind; of?: string },
   ) {
     const prefix = room.id + "/";
 
@@ -68,18 +110,46 @@ export function entities(
       return {
         mesh,
         b,
+        lintel: lintel(item, mesh),
         sync: b.solid
-          ? sim.add(b, !!(item.action || control.action), room.id)
+          ? sim.add(b, !!(item.action || control.action), {
+              room: room.id,
+              id,
+            })
           : null,
       };
     });
+    // Lamps stay in the scene when their piece is hidden, only dark. Another
+    // number of lamps would compile every material again.
+    const lights = new T.Group();
+    v.model.add(lights);
+    let lit = true;
     const light = item.light ? lamp(item.light) : null;
     if (light) {
       light.castShadow = v.fast;
-      g.add(light);
+      lights.add(light);
     }
     const daylight = item.daylight && windowLight(item.daylight);
-    if (daylight) g.add(daylight, daylight.target);
+    if (daylight) lights.add(daylight, daylight.target);
+    const drawn = batches(parts);
+    for (const { mesh } of drawn) {
+      g.add(mesh);
+    }
+    // Merged meshes look like the parts they stand for.
+    function paint() {
+      if (light) light.intensity = g.visible && lit ? item.light! : 0;
+      if (daylight) daylight.intensity = g.visible ? item.daylight!.power : 0;
+      for (const { mesh, source } of drawn) {
+        mesh.material = source.material;
+        mesh.visible = source.visible;
+      }
+    }
+    // Shown on the plan only.
+    const cut = section(
+      item,
+      parts.map((p) => p.mesh),
+    );
+    if (cut) g.add(cut);
     let progress = 0;
     let previous: State | undefined;
     function sync(s: State, dt: number) {
@@ -127,8 +197,9 @@ export function entities(
       };
       g.position.set(...world.p);
       g.rotation.y = world.yaw;
-      const lit = powered(room.links, item.id, variant.actions, prefix);
-      if (light) light.intensity = lit ? item.light! : 0;
+      lights.position.copy(g.position);
+      lights.rotation.copy(g.rotation);
+      lit = powered(room.links, item.id, variant.actions, prefix);
       for (const { mesh, b, sync } of parts) {
         if (item.id !== "floor" || b.surface !== "wood")
           mesh.material = finish(
@@ -143,15 +214,55 @@ export function entities(
         }
         sync?.(world, enabled && !removed, scale);
       }
+      paint();
     }
     function dispose() {
       g.removeFromParent();
+      lights.removeFromParent();
       for (const { mesh, sync } of parts) {
         mesh.geometry.dispose();
         sync?.dispose();
       }
+      for (const { mesh } of drawn) mesh.geometry.dispose();
     }
-    return { g, item, id, room, sync, light: !!item.light, added, dispose };
+    // Extent before scaling, in the frame of the group.
+    const bounds = new T.Box3();
+    for (const { mesh } of parts) {
+      mesh.updateMatrix();
+      mesh.geometry.computeBoundingBox();
+      bounds.union(
+        mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrix),
+      );
+    }
+    const arc = swing(item, pose, bounds);
+    if (arc) v.model.add(arc);
+    return {
+      g,
+      item,
+      id,
+      room,
+      parts,
+      bounds,
+      owner: parent && prefix + parent,
+      sync,
+      paint,
+      mirrors: parts.flatMap(({ mesh, b }) =>
+        b.surface === "mirror" ? mesh.children : [],
+      ),
+      // Walls cut open and the ways of doors, or the whole piece.
+      plan(on: boolean) {
+        if (cut) cut.visible = on;
+        if (arc) arc.visible = on && g.visible;
+      },
+      lights,
+      get lit() {
+        return !!light && lit;
+      },
+      light: !!item.light,
+      added,
+      origin,
+      dispose,
+    };
   }
   const list = apartment.flatMap((a) => a.room.items.map((i) => create(a, i)));
   const known = new Map<string, string>();
@@ -171,7 +282,15 @@ export function entities(
       const [room, id] = a.id.split("/");
       const placed = apartment.find((p) => p.room.id === room);
       if (!placed) continue;
-      list.push(create(placed, furniture(a.kind, id, a.p), true));
+      const [from, name] = a.of?.split("/") ?? [],
+        origin = apartment.find((p) => p.room.id === from)?.room,
+        source = origin?.items.find((i) => i.id === name);
+      const item = a.kind
+        ? furniture(a.kind, id, a.p)
+        : source && duplicate(origin!, source, id, a.p);
+      // The model may have lost the original.
+      if (!item) continue;
+      list.push(create(placed, item, true, a));
       known.set(a.id, JSON.stringify(a));
     }
     return list;

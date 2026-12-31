@@ -1,18 +1,6 @@
 # Your private folder
 
-```text
-references/
-  inbox/                drop anything here
-  PRIVATE.md            list of what you have
-  scans/                room scans
-  apartment/            your home
-    measurements.md     sizes and where they come from
-    ideas/              sorted inspiration
-    model/project.ts    your rooms
-    checks/             tests for pnpm test:private
-```
-
-Only `model` reaches the browser. Keep photos and plans out of it.
+Everything about your home is in `references`. Drop new files into `references/inbox`. Your assistant files the rest.
 
 ## Scan a room
 
@@ -22,42 +10,22 @@ Only `model` reaches the browser. Keep photos and plans out of it.
 4. Drop the file into `references/inbox`.
 5. Measure two walls and the ceiling height yourself. Scans can be off by a few centimetres.
 
-Splat files (SPZ, PLY) do not work. **Project → Open scan** previews a self-contained, uncompressed GLB.
+Then say: **"Check my scan against my measurements."**
 
-## Edit it yourself
-
-- Rooms live in `model/project.ts`, in metres.
-- Walls, doors and furniture come from the [kit](../src/components/kit.ts).
-- See [rooms](architecture/room-interface.md), [finishes](modeling/materials.md) and [standard sizes](modeling/standards.md).
-- Run `pnpm test:private` after changes and after `git pull`.
+The menu at the top left has **Look at a room scan**.
 
 ## Back up
 
-```sh
-git -C references init
-git -C references add .
-git -C references commit -m "Start my home"
-```
+Say: **"Back up my references folder to a private repository."**
 
-This saves a history on this computer only. Push it to a **private** remote for a real backup. Photos can contain GPS positions.
+Without one, copy the folder to another disk. Photos can contain GPS positions.
 
 ## Add a second home
 
-1. Run `pnpm workspace cabin`.
-2. Change `storage` in `references/cabin/model/project.ts`.
-3. Run `RAUMWERK_PROJECT=cabin pnpm dev:private`.
-
-A project holds one room, or two joined by an opening.
+Say: **"Add a second home called cabin."**
 
 ## Use a phone
 
-On a network you trust:
+On a network you trust, say: **"Open my home on my phone."**
 
-```sh
-pnpm build --mode private
-pnpm preview --mode private --host <private-LAN-IP>
-```
-
-Open the printed address on the phone. Stop the server afterwards. Never publish this build.
-
-Layouts stay on each device. Move them with export and import.
+Phone and computer share layouts and notes, and so can anyone on that network. Say **"Stop it"** afterwards.

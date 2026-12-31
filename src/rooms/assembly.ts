@@ -7,6 +7,7 @@ import {
   type Project,
   type Room,
 } from "../core/model.ts";
+import { distance, footprint } from "../core/outline.ts";
 import { project } from "#project";
 type Placed = { room: Room; pose: Pose };
 // Joined openings must meet: one centre, opposite directions.
@@ -20,7 +21,7 @@ function closed(a: Placed, p: Port, b: Placed, q: Port) {
 export function assemble(...rooms: Project["rooms"]) {
   rooms.forEach(validate);
   if (new Set(rooms.map((r) => r.id)).size < rooms.length)
-    throw Error("Duplicate room");
+    throw Error("Duplicate room ID. Every room needs its own.");
   const joins = rooms.flatMap((a) =>
     a.ports
       .filter((p) => p.to)
@@ -28,7 +29,8 @@ export function assemble(...rooms: Project["rooms"]) {
         const [id, port] = p.to!.split("/"),
           b = rooms.find((r) => r.id === id),
           q = b?.ports.find((x) => x.id === port);
-        if (!b || !q || a === b) throw Error("Unknown opening " + p.to);
+        if (!b || !q || a === b)
+          throw Error(`Unknown opening ${p.to}, named by ${a.id}/${p.id}.`);
         return { a, p, b, q };
       }),
   );
@@ -59,27 +61,18 @@ export function assemble(...rooms: Project["rooms"]) {
     };
     if (!placed.has(room)) placed.set(room, { room, pose });
     else if (!closed(placed.get(a)!, p, placed.get(b)!, q))
-      throw Error(`Openings do not meet: ${a.id}/${p.id} and ${b.id}/${q.id}`);
+      throw Error(
+        `Openings do not meet: ${a.id}/${p.id} and ${b.id}/${q.id}. Correct a room size or the position of one.`,
+      );
   }
   const loose = rooms.find((r) => !placed.has(r));
-  if (loose) throw Error("Room without a joined opening: " + loose.id);
+  if (loose)
+    throw Error(
+      `Room without a joined opening: ${loose.id}. Add a door to a neighbour.`,
+    );
   return rooms.map((r) => placed.get(r)!);
 }
 export const apartment = assemble(...project.rooms);
-// Distance to a convex outline on the floor plane. Zero inside.
-function distance(outline: number[][], x: number, z: number) {
-  let least = Infinity,
-    sides = 0;
-  outline.forEach(([ax, az], i) => {
-    const [bx, bz] = outline[(i + 1) % outline.length];
-    const [ux, uz] = [bx - ax, bz - az],
-      t = ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz),
-      k = Math.min(1, Math.max(0, t));
-    least = Math.min(least, Math.hypot(ax + k * ux - x, az + k * uz - z));
-    sides += Math.sign(ux * (z - az) - uz * (x - ax));
-  });
-  return Math.abs(sides) === outline.length ? 0 : least;
-}
 export type Footprint = { room: Room; outlines: number[][][] };
 // Floor outlines in assembly coordinates.
 export const footprints = (list: Placed[]): Footprint[] =>
@@ -87,25 +80,7 @@ export const footprints = (list: Placed[]): Footprint[] =>
     room,
     outlines: room.items
       .filter((i) => /^floor/.test(i.id))
-      .flatMap((i) =>
-        i.parts.map((b) => {
-          const [w, , d] = b.size;
-          const flat =
-            b.shape === "slab"
-              ? b.outline!
-              : [
-                  [-w / 2, -d / 2],
-                  [w / 2, -d / 2],
-                  [w / 2, d / 2],
-                  [-w / 2, d / 2],
-                ];
-          return flat.map(([u, v]) => {
-            const [ox, , oz] = b.offset;
-            const p = transform(pose, transform(i, [ox + u, 0, oz + v]));
-            return [p[0], p[2]];
-          });
-        }),
-      ),
+      .flatMap((i) => i.parts.map((b) => footprint(pose, i, b))),
   }));
 export const away = (f: Footprint, x: number, z: number) =>
   Math.min(...f.outlines.map((o) => distance(o, x, z)));

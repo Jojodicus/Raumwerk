@@ -4,11 +4,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { el } from "./ui";
 
 export async function preview(file: File) {
-  const modal = document.querySelector("dialog")!;
+  const modal = el<HTMLDialogElement>("scanDialog");
   const canvas = modal.querySelector("canvas")!;
   const status = el("scanStatus");
   modal.showModal();
-  status.textContent = "Reading local mesh…";
+  status.textContent = "";
+  modal.classList.add("busy");
   let closed = false;
   modal.onclose = () => {
     closed = true;
@@ -30,7 +31,7 @@ export async function preview(file: File) {
       radius = box.getBoundingSphere(new T.Sphere()).radius;
     if (!Number.isFinite(radius) || radius <= 0) throw Error();
     const renderer = new T.WebGLRenderer({ canvas, antialias: true });
-    renderer.setClearColor(0x20262c);
+    renderer.setClearColor(0xd5dad5);
     const camera = new T.PerspectiveCamera(48, 1, radius / 1000, radius * 200);
     const orbit = new OrbitControls(camera, canvas);
     orbit.target.copy(centre);
@@ -57,12 +58,13 @@ export async function preview(file: File) {
     window.addEventListener("resize", fit);
     status.textContent =
       file.name +
-      " · Bounds in m (unverified) · " +
+      " · about " +
       box
         .getSize(new T.Vector3())
         .toArray()
         .map((n) => n.toFixed(2))
-        .join(" × ");
+        .join(" × ") +
+      " m";
     modal.onclose = () => {
       window.removeEventListener("resize", fit);
       orbit.dispose();
@@ -83,6 +85,8 @@ export async function preview(file: File) {
     };
   } catch {
     status.textContent =
-      "Could not read this mesh. Use a self-contained, uncompressed GLB.";
+      "Could not open this file. Export it as an uncompressed GLB.";
+  } finally {
+    modal.classList.remove("busy");
   }
 }

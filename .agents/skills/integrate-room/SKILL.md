@@ -1,12 +1,10 @@
 ---
 name: integrate-room
-description: Connect room openings and assign shared geometry
+description: Join a hand-made room to a home
 ---
 
-# Connect room openings and assign shared geometry
+Read [rooms](../../../docs/architecture/room-interface.md). Rooms from `home()` join by themselves.
 
-Read [project conventions](../../../docs/architecture/room-interface.md).
+Give the built neighbour a door in the outer wall, `doors: ["top"]`. It owns wall, frame and leaf. Copy its port `to-top` into the new room with `owner: false`, `to: "hall/to-top"`, the opposite yaw and its own local position. Leave that wall out of the new room. Add the room to `rooms` of the project.
 
-Choose owner and receiver in src/rooms/assembly.ts. Compare clear opening, wall depth and sill levels. Use align and transform to test coincident centres and opposing normals. Inspect top view for overlaps, then walk both directions.
-
-Do not leave duplicate slabs or door leaves. Finish with a closed-door stop and an open crossing test.
+Finish with `pnpm check:home`, then walk through in both directions.

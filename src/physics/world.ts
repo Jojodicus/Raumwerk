@@ -23,18 +23,19 @@ export function colliderPose(pose: Pose, b: Part) {
     },
   };
 }
+type Owner = { room: string; id: string };
 export async function physics(start = { x: 2.95, z: 2 }) {
   await R.init();
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = step;
-  function add(b: Part, moving = false, room?: string) {
+  function add(b: Part, moving = false, owner?: Owner) {
     const [x, y, z] = b.size;
     const body = world.createRigidBody(
       moving
         ? R.RigidBodyDesc.kinematicPositionBased()
         : R.RigidBodyDesc.fixed(),
     );
-    body.userData = room;
+    body.userData = owner;
     const collider = world.createCollider(
       b.outline
         ? R.ColliderDesc.convexHull(new Float32Array(corners(b).flat()))!
@@ -81,7 +82,10 @@ export async function physics(start = { x: 2.95, z: 2 }) {
       body.setTranslation(position, true);
       body.setRotation(rotation, true);
     };
-    return Object.assign(sync, { dispose: () => world.removeRigidBody(body) });
+    return Object.assign(sync, {
+      collider,
+      dispose: () => world.removeRigidBody(body),
+    });
   }
   const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
   const halfHeight = 0.62,
@@ -123,6 +127,72 @@ export async function physics(start = { x: 2.95, z: 2 }) {
       z: previous.z + (current.z - previous.z) * alpha,
     };
   }
+  // Hidden objects do not block the way.
+  const hidden = new Set<string>();
+  const ownerOf = (c: R.Collider) => c.parent()?.userData as Owner | undefined;
+  const solid = (c: R.Collider) => !hidden.has(ownerOf(c)?.id ?? "");
+  const upright = { x: 0, y: 0, z: 0, w: 1 };
+  // Slightly raised and slimmer than the body to ignore floors and light contact.
+  const probe = new R.Capsule(halfHeight, radius - 0.03);
+  function free(x: number, z: number) {
+    return !world.intersectionWithShape(
+      { x, y: centreHeight + 0.06, z },
+      upright,
+      probe,
+      undefined,
+      undefined,
+      player,
+      undefined,
+      solid,
+    );
+  }
+  // Closest place to stand around a point.
+  function standing(x: number, z: number, within = 0.9) {
+    for (let r = 0; r <= within; r += 0.1)
+      for (let i = 0; i < Math.max(1, r * 60); i++) {
+        const a = (i * 2 * Math.PI) / Math.max(1, r * 60);
+        const p = { x: x + r * Math.cos(a), z: z + r * Math.sin(a) };
+        if (free(p.x, p.z)) return p;
+      }
+  }
+  // Unobstructed distance from a point.
+  function sight(from: number[], direction: number[], limit = 12) {
+    const hit = world.castRay(
+      new R.Ray(vector(from), vector(direction)),
+      limit,
+      true,
+      undefined,
+      undefined,
+      player,
+      undefined,
+      solid,
+    );
+    return hit?.timeOfImpact ?? limit;
+  }
+  // First foreign object that these colliders reach into by more than 15 mm.
+  function clash(colliders: R.Collider[], family: Set<string>) {
+    for (const c of colliders) {
+      if (!c.isEnabled()) continue;
+      // Queries must not call back into the world.
+      const near: R.Collider[] = [];
+      world.intersectionsWithShape(
+        c.translation(),
+        c.rotation(),
+        c.shape,
+        (other) => near.push(other) > 0,
+        undefined,
+        undefined,
+        player,
+        undefined,
+        solid,
+      );
+      for (const other of near) {
+        const id = ownerOf(other)?.id;
+        if (!id || family.has(id)) continue;
+        if ((c.contactCollider(other, 0)?.distance ?? 0) < -0.015) return id;
+      }
+    }
+  }
   let vy = 0;
   function spawn(x = start.x, z = start.z) {
     body.setTranslation({ x, y: centreHeight + clearance, z }, true);
@@ -133,11 +203,13 @@ export async function physics(start = { x: 2.95, z: 2 }) {
   spawn();
   function move(x: number, z: number) {
     vy = Math.max(-10, vy - 9.81 * step);
-    controller.computeColliderMovement(player, {
-      x: x * step,
-      y: vy * step,
-      z: z * step,
-    });
+    controller.computeColliderMovement(
+      player,
+      { x: x * step, y: vy * step, z: z * step },
+      undefined,
+      undefined,
+      solid,
+    );
     const d = controller.computedMovement(),
       p = body.translation();
     if (controller.computedGrounded()) vy = 0;
@@ -157,6 +229,10 @@ export async function physics(start = { x: 2.95, z: 2 }) {
     move,
     spawn,
     cameraPosition,
+    hidden,
+    standing,
+    sight,
+    clash,
     position: () => body.translation(),
   };
 }

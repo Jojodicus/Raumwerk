@@ -8,7 +8,7 @@ const gpu = process.platform === "linux" && !process.env.SOFTWARE;
 export default defineConfig({
   testDir: "tests",
   testMatch: "*.spec.ts",
-  workers: gpu ? 4 : 2,
+  workers: gpu ? 8 : 2,
   fullyParallel: true,
   reporter: "list",
   timeout: 60000,
@@ -24,8 +24,17 @@ export default defineConfig({
       ],
     },
   },
-  webServer: {
-    command: "pnpm build && pnpm preview --port 5182 --strictPort",
-    url: "http://localhost:5182",
-  },
+  // The second server shares its layouts through a file.
+  webServer: [
+    {
+      command: "pnpm build && pnpm preview --port 5182 --strictPort",
+      url: "http://localhost:5182",
+      env: { RAUMWERK_LIVE: "off" },
+    },
+    {
+      command: "pnpm exec vite --port 5183 --strictPort --bypass-lock",
+      url: "http://localhost:5183",
+      env: { RAUMWERK_LIVE: "test-results/live" },
+    },
+  ],
 });

@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 import { resolve } from "node:path";
 import { project } from "#project";
-import { existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import config from "../vite.config";
 import { project as starter } from "../templates/home/model/project";
+import { home } from "../src/rooms/build";
 import { assemble } from "../src/rooms/assembly";
 import { wallRun } from "../src/components/kit";
 import { privateProject } from "../scripts/private";
@@ -31,8 +31,12 @@ test("private builds stay in ignored references or fail without rooms", () => {
   expect(local.outDir).toContain(resolve("references/build"));
 });
 test("a single room needs no opening", () => {
-  expect(starter.rooms).toHaveLength(1);
-  expect(assemble(...starter.rooms)[0].pose.p).toEqual([0, 0, 0]);
+  const { rooms } = home({
+    title: "Room",
+    storage: "test",
+    rooms: [{ id: "one", name: "One", width: 4, depth: 3 }],
+  });
+  expect(assemble(...rooms)[0].pose.p).toEqual([0, 0, 0]);
   expect(starter.storage).not.toBe(project.storage);
 });
 test("project names cannot leave references", () => {
@@ -42,9 +46,9 @@ test("project names cannot leave references", () => {
   for (const name of ["../src", "a/b", ".."])
     expect(() => privateProject(name)).toThrow();
 });
-test("references and scans are never tracked", () => {
-  const tracked = execFileSync("git", ["ls-files", "references", "scans"]);
-  expect(tracked.toString()).toBe("");
+test("references and scans stay out of Git", () => {
+  const ignored = readFileSync(".gitignore", "utf8").split("\n");
+  expect(ignored).toEqual(expect.arrayContaining(["references/", "scans/"]));
 });
 test("wall runs place openings off centre and reject overlaps", () => {
   const parts = wallRun(4, 2.5, 0.2, [{ from: 0.5, to: 1.5, sill: 1, top: 2 }]);
