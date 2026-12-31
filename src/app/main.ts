@@ -1,0 +1,296 @@
+import { storage } from "../persistence/storage";
+import { gestures } from "./gestures";
+import "./style.css";
+import * as T from "three";
+import { view } from "../rendering/view";
+import { entities, type Entity } from "../rendering/entities";
+import { physics, step } from "../physics/world";
+import { apartment, roomAt } from "../rooms/assembly";
+import { transform } from "../core/model";
+import { el, hidden, panel } from "./ui";
+import { editor } from "./editor";
+import { input } from "./input";
+const canvas = document.querySelector("canvas")!,
+  v = view(canvas),
+  sim = await physics();
+const list = entities(v, sim),
+  edit = editor(v.model, await storage());
+let mode = "plan",
+  camera: T.Camera = v.orbit,
+  target: Entity | undefined;
+const walking = () => mode === "walk";
+const controls = input(canvas, v.eye, walking, () => edit.toggle(target));
+const highlight = new T.Box3Helper(new T.Box3(), 0x75ffca),
+  debug = new T.LineSegments(
+    new T.BufferGeometry(),
+    new T.LineBasicMaterial({ color: 0x42ffbc, depthTest: false }),
+  ),
+  markers = new T.Group();
+v.scene.add(highlight, debug, markers);
+for (const { room, pose } of apartment) {
+  el("room").append(new Option(room.name, room.id));
+  for (const port of room.ports) {
+    const marker = new T.LineSegments(
+      new T.EdgesGeometry(
+        new T.BoxGeometry(port.width, port.height, port.depth),
+      ),
+      new T.LineBasicMaterial({ color: 0xffae42, depthTest: false }),
+    );
+    marker.name = room.id;
+    marker.position.set(...transform(pose, port.p));
+    marker.position.y += port.height / 2;
+    marker.rotation.y = pose.yaw + port.yaw;
+    markers.add(marker);
+  }
+}
+function diagnostics() {
+  panel("diagnostics", "Model checks");
+  el("measurements").textContent = apartment
+    .filter((a) => !el("room").value || el("room").value === a.room.id)
+    .map(
+      ({ room: r }) =>
+        r.name +
+        " · " +
+        r.items.length +
+        " objects\n" +
+        r.measures
+          .slice(0, 3)
+          .map((m) => m.value)
+          .join(" × ") +
+        " m\nOpening " +
+        r.ports[0].width +
+        " × " +
+        r.ports[0].height +
+        " m",
+    )
+    .join("\n\n");
+}
+el("info").onclick = diagnostics;
+const tools = gestures(
+  canvas,
+  v,
+  edit,
+  list,
+  () => camera,
+  () => mode,
+);
+const touch = matchMedia("(pointer:coarse)").matches;
+function focusRoom() {
+  const a = apartment.find((a) => a.room.id === el("room").value);
+  const floor = a?.room.items.find((i) => i.id === "floor");
+  if (a && floor) {
+    const [x, , z] = transform(a.pose, floor.p);
+    v.preset(x, z, true);
+  } else v.preset();
+}
+let focused = "";
+el("room").onchange = () => {
+  if (!tools.leave()) {
+    el("room").value = focused;
+    return;
+  }
+  focused = el("room").value;
+  tools.reset();
+  focusRoom();
+  for (const marker of markers.children)
+    marker.visible = !focused || marker.name === focused;
+  edit.select();
+  if (mode === "inspect") diagnostics();
+};
+let planTop = false;
+function setMode(m: string, top = planTop) {
+  const changing = mode !== m;
+  if (changing) edit.select();
+  if (m !== "walk") planTop = top;
+  document.body.dataset.mode = m;
+  if (changing) tools.reset();
+  controls.stop();
+  el("hint").textContent =
+    m === "walk"
+      ? touch
+        ? "Swipe to look around"
+        : "Click to look around   ·   WASD to walk   ·   Esc to release"
+      : m === "inspect"
+        ? "Select a component for details"
+        : top
+          ? "Drag to pan · Zoom with wheel or pinch · Drag furniture to move"
+          : touch
+            ? "Drag furniture · Pinch to zoom"
+            : "Drag to orbit   ·   Scroll to zoom   ·   Drag furniture to move";
+
+  mode = m;
+  camera = walking() ? v.eye : top ? v.top : v.orbit;
+  v.controls.enabled = camera === v.orbit;
+  v.planControls.enabled = camera === v.top;
+  v.grid.visible = !walking();
+  el("play").hidden = !walking();
+  el("room").hidden = walking();
+  document.querySelector("footer")!.hidden = walking();
+  el("info").hidden = m !== "inspect";
+  el("variant").disabled = walking();
+  if (!walking()) {
+    document.exitPointerLock?.();
+    el("where").textContent = edit.state.variants[edit.state.active].name;
+  }
+
+  if (m === "inspect" && changing) diagnostics();
+  for (const id of ["walk", "plan", "inspect", "top", "orbit"])
+    el(id).classList.toggle(
+      "active",
+      id === m || id === (top ? "top" : "orbit"),
+    );
+}
+for (const id of ["plan", "inspect", "walk"])
+  el(id).onclick = () => {
+    if (mode !== id) setMode(id);
+  };
+el("orbit").onclick = () => setMode(mode, false);
+el("top").onclick = () => setMode(mode, true);
+el("home").onclick = focusRoom;
+el("restart").onclick = () => {
+  controls.reset();
+  sim.spawn();
+};
+el("use").onclick = () => edit.toggle(target);
+el("shadow").checked = v.renderer.shadowMap.enabled;
+el("shadow").onchange = () => {
+  v.renderer.shadowMap.enabled = el("shadow").checked;
+  v.scene.traverse((o) => {
+    if (o instanceof T.Mesh) o.material.needsUpdate = true;
+  });
+};
+setMode("plan");
+let last = performance.now(),
+  acc = 0,
+  frames = 0,
+  sample = last;
+function frame(now: number) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  acc += dt;
+  const direction = controls.direction();
+  while (acc >= step) {
+    for (const e of list) e.sync(edit.state, step);
+    if (walking()) sim.move(direction.x, direction.y);
+    else sim.world.step();
+    acc -= step;
+  }
+  const pos = sim.cameraPosition(
+      acc / step,
+      T.MathUtils.clamp(+el("height").value, 1, 2),
+    ),
+    room = roomAt(pos.x, pos.z);
+  if (walking()) {
+    v.eye.position.set(pos.x, pos.y, pos.z);
+    v.eye.updateMatrixWorld();
+    el("where").textContent = room;
+  }
+  for (const { g, item, room, light } of list) {
+    const cut = item.cut;
+    const sliced =
+      !walking() &&
+      cut &&
+      (cut[1] ||
+        (camera !== v.top &&
+          new T.Vector3(...cut).dot(camera.position.clone().sub(g.position)) >
+            0));
+    g.visible =
+      (walking() || !hidden.has(item.layer)) &&
+      (walking() || !el("room").value || el("room").value === room.id) &&
+      (!sliced || !!light);
+    if (light) g.children[0].visible = !sliced;
+  }
+  if (walking() && !el("panel").hidden) {
+    target = undefined;
+    el("use").hidden = true;
+  } else if (walking()) {
+    const { hit, e } = tools.pick();
+    target = hit && hit.distance <= 2.4 && e?.item.action ? e : undefined;
+    el("use").hidden = !target;
+    if (target)
+      el("use").textContent = (touch ? "" : "E · ") + edit.promptFor(target);
+  }
+  highlight.visible = !!edit.selected?.g.visible;
+  if (edit.selected) highlight.box.setFromObject(edit.selected.g);
+  markers.visible =
+    mode === "inspect" && el("ports").checked && !hidden.has("Debug");
+  debug.visible =
+    mode === "inspect" && el("collisions").checked && !hidden.has("Debug");
+  if (debug.visible) {
+    debug.geometry.dispose();
+    debug.geometry = new T.BufferGeometry().setAttribute(
+      "position",
+      new T.BufferAttribute(
+        sim.world.debugRender(
+          undefined,
+          (c) => !focused || c.parent()?.userData === focused,
+        ).vertices,
+        3,
+      ),
+    );
+  }
+  if (!walking()) {
+    const sheet = !el("panel").hidden && innerWidth <= 760 && innerHeight > 520;
+    const c = camera === v.top ? v.top : v.orbit;
+    const shift = sheet ? Math.round(el("panel").offsetHeight * 0.5) : 0;
+    if (
+      shift &&
+      (!c.view?.enabled ||
+        c.view.offsetY !== shift ||
+        c.view.fullWidth !== innerWidth ||
+        c.view.fullHeight !== innerHeight)
+    )
+      c.setViewOffset(
+        innerWidth,
+        innerHeight,
+        0,
+        shift,
+        innerWidth,
+        innerHeight,
+      );
+    else if (!shift && c.view?.enabled) c.clearViewOffset();
+    if (edit.selected && !el("object").hidden)
+      el("panel").classList.toggle(
+        "left",
+        highlight.box.getCenter(new T.Vector3()).project(camera).x > 0.15,
+      );
+  }
+  v.renderer.render(v.scene, camera);
+  tools.paint();
+  const pre = document.querySelector("pre")!;
+  pre.hidden = !el("stats").checked;
+  frames++;
+  if (now - sample > 450) {
+    const { render: r, memory: m } = v.renderer.info;
+    pre.textContent = [
+      Math.round((frames * 1000) / (now - sample)) +
+        " FPS · " +
+        ((now - sample) / frames).toFixed(1) +
+        " ms",
+      r.calls + " draw calls · " + r.triangles + " triangles",
+      m.geometries + " geometries · " + m.textures + " textures",
+      sim.world.bodies.len() +
+        " bodies · " +
+        (walking() ? room : el("room").value || "All rooms"),
+      camera.position
+        .toArray()
+        .map((n) => n.toFixed(2))
+        .join(" / "),
+      edit.selected?.id ?? "–",
+    ].join("\n");
+    frames = 0;
+    sample = now;
+  }
+  canvas.dataset.ready = "true";
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+el("previewScan").onclick = () => el("scanFile").click();
+el("scanFile").onchange = async () => {
+  const file = el("scanFile").files?.[0];
+  if (file) {
+    el("scanFile").value = "";
+    const { preview } = await import("./scan");
+    await preview(file);
+  }
+};

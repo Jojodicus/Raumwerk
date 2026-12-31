@@ -1,0 +1,121 @@
+import R from "@dimforge/rapier3d-compat";
+import { transform, type Pose, type Part } from "../core/model.ts";
+export const step = 1 / 60;
+export const vector = ([x, y, z]: number[]) => ({ x, y, z });
+export function colliderPose(pose: Pose, b: Part) {
+  const sy = Math.sin(pose.yaw / 2),
+    cy = Math.cos(pose.yaw / 2),
+    sz = Math.sin((b.tilt ?? 0) / 2),
+    cz = Math.cos((b.tilt ?? 0) / 2);
+  return {
+    position: vector(transform(pose, b.offset)),
+    rotation: {
+      x: sy * sz,
+      y: sy * cz,
+      z: cy * sz,
+      w: cy * cz,
+    },
+  };
+}
+export async function physics() {
+  await R.init();
+  const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = step;
+  function add(b: Part, moving = false, room?: string) {
+    const [x, y, z] = b.size;
+    const body = world.createRigidBody(
+      moving
+        ? R.RigidBodyDesc.kinematicPositionBased()
+        : R.RigidBodyDesc.fixed(),
+    );
+    body.userData = room;
+    const collider = world.createCollider(
+      b.round
+        ? R.ColliderDesc.cylinder(y / 2, x / 2)
+        : R.ColliderDesc.cuboid(x / 2, y / 2, z / 2),
+      body,
+    );
+    return (pose: Pose, enabled: boolean) => {
+      const { position, rotation } = colliderPose(pose, b);
+      collider.setEnabled(enabled);
+      body.setTranslation(position, true);
+      body.setRotation(rotation, true);
+    };
+  }
+  const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
+  const halfHeight = 0.62,
+    radius = 0.24,
+    clearance = 0.01;
+  const centreHeight = halfHeight + radius + clearance;
+  const player = world.createCollider(
+    R.ColliderDesc.capsule(halfHeight, radius),
+    body,
+  );
+  const controller = world.createCharacterController(clearance);
+  controller.setNormalNudgeFactor(0.003);
+  controller.enableAutostep(0.16, 0.18, true);
+  controller.enableSnapToGround(0.15);
+  // Rapier nudges the capsule away from contacts on alternating ticks.
+  // Read the support surface within the contact margin for the eye anchor.
+  function support() {
+    const p = body.translation();
+    const ray = new R.Ray(p, { x: 0, y: -1, z: 0 });
+    const hit = world.castRay(
+      ray,
+      centreHeight + clearance,
+      true,
+      undefined,
+      undefined,
+      player,
+    );
+    const distance =
+      hit && Math.abs(hit.timeOfImpact - centreHeight) <= clearance
+        ? hit.timeOfImpact
+        : centreHeight;
+    return { x: p.x, y: p.y - distance, z: p.z };
+  }
+  let previous: ReturnType<typeof support>, current: ReturnType<typeof support>;
+  function cameraPosition(alpha: number, eyeHeight: number) {
+    return {
+      x: previous.x + (current.x - previous.x) * alpha,
+      y: previous.y + (current.y - previous.y) * alpha + eyeHeight,
+      z: previous.z + (current.z - previous.z) * alpha,
+    };
+  }
+  let vy = 0;
+  function spawn(x = 2.95, z = 2) {
+    body.setTranslation({ x, y: centreHeight + clearance, z }, true);
+    vy = 0;
+    world.step();
+    previous = current = support();
+  }
+  spawn();
+  function move(x: number, z: number) {
+    vy = Math.max(-10, vy - 9.81 * step);
+    controller.computeColliderMovement(player, {
+      x: x * step,
+      y: vy * step,
+      z: z * step,
+    });
+    const d = controller.computedMovement(),
+      p = body.translation();
+    if (controller.computedGrounded()) vy = 0;
+    body.setNextKinematicTranslation({
+      x: p.x + d.x,
+      y: p.y + d.y,
+      z: p.z + d.z,
+    });
+    world.step();
+    previous = current;
+    current = support();
+    if (body.translation().y < -3) spawn();
+  }
+  return {
+    world,
+    add,
+    move,
+    spawn,
+    cameraPosition,
+    position: () => body.translation(),
+  };
+}

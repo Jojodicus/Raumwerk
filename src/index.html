@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/raumwerk.svg" />
+    <title>Raumwerk · Demo</title>
+  </head>
+  <body>
+    <canvas></canvas>
+    <header>
+      <strong
+        ><img src="/raumwerk.svg" alt="" width="29" height="29" /><span
+          >Raumwerk</span
+        ></strong
+      >
+      <nav aria-label="Mode">
+        <button id="plan"><i data-lucide="drafting-compass"></i>Plan</button
+        ><button id="walk"><i data-lucide="footprints"></i>Explore</button
+        ><button id="inspect"><i data-lucide="scan"></i>Inspect</button>
+      </nav>
+      <div class="end">
+        <button id="layers" title="Layers">
+          <i data-lucide="layers"></i><span>Layers</span></button
+        ><button id="files" title="Project">
+          <i data-lucide="folder-open"></i><span>Project</span>
+        </button>
+      </div>
+    </header>
+    <section id="context">
+      <div id="location">
+        <small>DEMO</small
+        ><select id="room" aria-label="Room">
+          <option value="">All rooms</option></select
+        ><button id="variant" title="Switch layout">
+          <i data-lucide="copy"></i><span id="where"></span>
+        </button>
+      </div>
+      <div id="history">
+        <button id="undo" title="Undo (Ctrl+Z)">
+          <i data-lucide="undo-2"></i></button
+        ><button id="redo" title="Redo (Ctrl+Y)">
+          <i data-lucide="redo-2"></i>
+        </button>
+      </div>
+      <button id="restart" title="Return to start">
+        <i data-lucide="rotate-ccw"></i>Restart
+      </button>
+    </section>
+    <div id="pins"></div>
+    <aside id="panel" hidden>
+      <div class="row">
+        <b tabindex="-1" id="heading"></b
+        ><button form="annotation" id="saveNote">Save</button
+        ><button id="close" title="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div id="journal">
+        <button id="newNote">+ Place a pin</button>
+        <p id="emptyNotes">
+          Place a pin on a surface to leave a note or photo. Use Measure to save
+          a distance here.
+        </p>
+        <div id="entries"></div>
+        <button id="handoff">Export notes & project</button>
+        <p>
+          Includes all layouts and photos. Save the private JSON in
+          references/inbox for your local assistant.
+        </p>
+      </div>
+      <form id="annotation">
+        <div id="projection"></div>
+        <p id="anchor"></p>
+        <b id="distance"></b
+        ><label id="fieldRow"
+          >On site (cm)<input
+            type="number"
+            step="any"
+            min="0.01"
+            id="field"
+            placeholder="Optional"
+        /></label>
+        <textarea
+          id="comment"
+          rows="3"
+          placeholder="Idea, product link or correction …"
+          aria-label="Note"
+        ></textarea>
+        <div id="previews"></div>
+        <label class="upload"
+          >Attach photos<input
+            id="images"
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+        /></label>
+        <button type="button" id="deleteNote">Delete entry</button>
+      </form>
+      <div id="visibility">
+        <label
+          >Notes & measurements<input type="checkbox" id="showPins" checked
+        /></label>
+      </div>
+      <div id="project">
+        <h3>Layouts</h3>
+        <label>Active<select id="variants"></select></label
+        ><button id="fork">+ Duplicate layout</button
+        ><button id="reset">Reset furniture & actions</button>
+        <h3>Room scan</h3>
+        <button id="previewScan">Open scan · GLB</button
+        ><input id="scanFile" hidden type="file" accept=".glb" />
+        <p>Private preview only. Your scan stays on this device.</p>
+        <h3>Files</h3>
+        <button id="json">Export project · JSON</button
+        ><button id="load">Import project · JSON</button
+        ><input id="file" type="file" accept=".json" hidden /><button id="glb">
+          Export 3D model · GLB
+        </button>
+        <h3>View</h3>
+        <label
+          >Eye height (m)<input
+            id="height"
+            type="number"
+            step=".01"
+            min="1"
+            max="2"
+            value="1.65" /></label
+        ><label>Shadows<input id="shadow" type="checkbox" /></label
+        ><label>Performance<input id="stats" type="checkbox" /></label>
+      </div>
+      <div id="object">
+        <p id="metadata"></p>
+        <button id="action"></button>
+        <form id="edit">
+          <label
+            >Right · X (m)<input
+              id="px"
+              type="number"
+              step="any"
+              required /></label
+          ><label
+            >Height · Y (m)<input
+              id="py"
+              type="number"
+              step="any"
+              required /></label
+          ><label
+            >Front · Z (m)<input
+              id="pz"
+              type="number"
+              step="any"
+              required /></label
+          ><label
+            >Rotation (°)<input
+              id="angle"
+              type="number"
+              step="any"
+              required /></label
+          ><label
+            >Finish<select id="finish">
+              <option value="">Original</option>
+              <option value="#b78559">Oak</option>
+              <option value="#526e65">Sage</option>
+              <option value="#ebe4d9">Linen</option>
+            </select></label
+          ><label>Snap to 5 cm<input id="snap" type="checkbox" /></label
+          ><button id="apply">Apply</button>
+        </form>
+      </div>
+      <div id="diagnostics">
+        <label>Colliders<input type="checkbox" id="collisions" /></label
+        ><label>Connections<input type="checkbox" id="ports" checked /></label>
+        <p id="measurements"></p>
+      </div>
+    </aside>
+    <pre hidden></pre>
+    <output hidden
+      ><span id="instruction" aria-live="polite"></span
+      ><button id="cancelTool">Cancel</button></output
+    >
+    <footer>
+      <div>
+        <button id="orbit"><i data-lucide="box"></i>3D</button
+        ><button id="top">
+          <i data-lucide="panels-top-left"></i>Floor plan
+        </button>
+      </div>
+      <button id="notes"><i data-lucide="map-pin"></i>Notes</button
+      ><button id="measure" title="Measure distance">
+        <i data-lucide="ruler"></i>Measure
+      </button>
+      <button id="home" title="Reset view"><i data-lucide="focus"></i></button>
+      <button id="info" title="Inspect model">
+        <i data-lucide="activity"></i>
+      </button>
+    </footer>
+    <div id="hint"></div>
+    <div id="play" hidden>
+      <div id="dot"></div>
+      <div id="stick"></div>
+      <button id="use"></button>
+    </div>
+    <dialog id="scanDialog">
+      <div class="row">
+        <strong>Scan preview</strong>
+        <form method="dialog"><button>Close</button></form>
+      </div>
+      <canvas id="scanView"></canvas>
+      <p id="scanStatus"></p>
+    </dialog>
+    <dialog id="photo">
+      <form method="dialog"><button>Close photo</button></form>
+      <img alt="Attached photo" />
+    </dialog>
+    <script type="module" src="/app/main.ts"></script>
+  </body>
+</html>
