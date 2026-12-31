@@ -9,6 +9,7 @@ export async function storage(
 ) {
   let db: IDBDatabase | undefined;
   let state = initial(),
+    whole = false,
     base: State | undefined,
     lost: string | undefined;
   const shelf = (mode?: IDBTransactionMode) =>
@@ -34,6 +35,7 @@ export async function storage(
     if (data)
       try {
         state = parse(data);
+        whole = true;
         // The first version stays as it was, in case anything went missing.
         if (outdated(data)) shelf("readwrite").put(data, key + " version 1");
       } catch {
@@ -41,8 +43,14 @@ export async function storage(
         lost = data;
         shelf("readwrite").put(data, key + " unreadable");
       }
+    // Without the state it belongs to, a common past would read as deletions.
     const common = await read(key + " shared");
-    if (common) base = parse(common);
+    if (common && whole)
+      try {
+        base = parse(common);
+      } catch {
+        // Joining works without it.
+      }
     settled();
   } catch {
     if (!db) failed();
@@ -53,8 +61,12 @@ export async function storage(
     state,
     // What this browser and the shared file last agreed on.
     base,
-    agree(s: State) {
-      if (db) shelf("readwrite").put(JSON.stringify(s), key + " shared");
+    agree(s: State, own: State) {
+      if (!db) return;
+      const store = shelf("readwrite");
+      store.put(JSON.stringify(own), key);
+      store.put(JSON.stringify(s), key + " shared");
+      store.transaction.commit();
     },
     // The unreadable data was downloaded.
     release() {

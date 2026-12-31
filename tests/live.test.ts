@@ -148,9 +148,10 @@ const get = async () =>
   (await fetch(url)).json() as Promise<{ version: string; state?: State }>;
 test("the file follows the app and the app the file", async () => {
   expect(await get()).toEqual({ version: "none" });
-  expect((await put(JSON.stringify(start()), "none")).status).toBe(200);
+  const first = start();
+  expect((await put(JSON.stringify(first), "none")).status).toBe(200);
   const { version, state } = await get();
-  expect(state).toEqual(start());
+  expect(state).toEqual(first);
   expect(
     (await fetch(url, { headers: { "If-None-Match": version } })).status,
   ).toBe(304);
@@ -184,4 +185,70 @@ test("other sites and broken data are refused", async () => {
   ).toBe(403);
   expect((await put("{}", "none")).status).toBe(400);
   expect(readdirSync(folder)).toEqual([]);
+});
+test("first edits on two devices stay two drafts", () => {
+  const base = initial(),
+    draft = (x: number) =>
+      changed(base, (s) => {
+        fork(s, "Draft");
+        s.variants[1].edits["studio/table"] = spot(x);
+      });
+  const all = merge(base, draft(1), draft(2));
+  expect(all.variants.map((v) => v.name).sort()).toEqual([
+    "Draft",
+    "Draft 2",
+    "Original",
+  ]);
+  expect(all.variants[all.active].edits["studio/table"]).toEqual(spot(1));
+});
+test("a renamed layout keeps changes made elsewhere", () => {
+  const base = start();
+  const all = merge(
+    base,
+    changed(base, (s) => {
+      s.variants[1].name = "Lounge";
+    }),
+    changed(base, (s) => {
+      s.variants[1].edits["studio/sofa"] = spot(4);
+    }),
+  );
+  expect(all.variants).toHaveLength(2);
+  expect(all.variants[1]).toMatchObject({
+    name: "Lounge",
+    edits: { "studio/sofa": spot(4) },
+  });
+});
+test("a new device opens the layout used last", () => {
+  expect(merge(undefined, initial(), start()).active).toBe(1);
+});
+test("pages of other servers cannot read, earlier versions are kept", async () => {
+  await put(JSON.stringify(start()), "none");
+  const { version } = await get();
+  await put(JSON.stringify(initial()), version);
+  expect(
+    (await fetch(url, { headers: { Origin: "http://localhost:9999" } })).status,
+  ).toBe(403);
+  const [kept] = readdirSync(folder + "/live-history");
+  expect(
+    parse(readFileSync(folder + "/live-history/" + kept, "utf8")).variants,
+  ).toHaveLength(2);
+});
+test("without a common past, different layouts of one name both stay", () => {
+  const old = (x: number) =>
+    changed(start(), (s) => {
+      s.variants[1].id = "name:Draft";
+      s.variants[1].name = "Draft";
+      s.variants[1].edits["studio/table"] = spot(x);
+    });
+  const all = merge(undefined, old(1), old(2));
+  expect(all.variants.map((v) => v.name)).toHaveLength(3);
+  expect(all.variants[all.active].edits["studio/table"]).toEqual(spot(1));
+});
+test("a damaged browser copy never empties the shared file", () => {
+  const all = merge(undefined, initial(), start());
+  expect(all.variants).toEqual(
+    start().variants.map((v) =>
+      expect.objectContaining({ name: v.name, edits: v.edits }),
+    ),
+  );
 });

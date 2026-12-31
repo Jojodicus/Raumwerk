@@ -1,14 +1,6 @@
-import { registerHooks } from "node:module";
-import { pathToFileURL } from "node:url";
-import { privateProject } from "./private.ts";
+import { privateProject, useProject } from "./private.ts";
 // Checks the geometry of the demo, or of your own home with --own.
-if (process.argv[2] === "--own") {
-  const url = pathToFileURL(privateProject().require().entry).href;
-  registerHooks({
-    resolve: (name, context, next) =>
-      name === "#project" ? { url, shortCircuit: true } : next(name, context),
-  });
-}
+if (process.argv[2] === "--own") useProject(privateProject().require().entry);
 try {
   const { apartment } = await import("../src/rooms/assembly.ts"),
     { inspect } = await import("../src/core/plan.ts");

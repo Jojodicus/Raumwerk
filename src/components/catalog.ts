@@ -102,6 +102,34 @@ const catalog = {
       ),
     ],
   ],
+  rug: [
+    "Rug",
+    () => [
+      {
+        ...box([2, 0.012, 1.4], "#d8cfbd", [0, 0.006, 0], false),
+        surface: "rug",
+      },
+    ],
+  ],
+  plant: [
+    "Plant",
+    () => [
+      { ...box([0.36, 0.38, 0.36], "#a35439", [0, 0.19, 0]), shape: "pot" },
+      ...Array.from({ length: 17 }, (_, i): Part => {
+        const a = i * 2.4;
+        return {
+          ...box(
+            [0.13, 0.75 + 0.2 * Math.cos(i), 0.08],
+            i % 2 ? "#385746" : "#65815a",
+            [0.14 * Math.cos(a), 0.68, 0.14 * Math.sin(a)],
+            false,
+          ),
+          shape: "leaf",
+          turn: [0.55 * Math.sin(a), 0, -0.55 * Math.cos(a)],
+        };
+      }),
+    ],
+  ],
   kitchen: [
     "Kitchen unit",
     () => [

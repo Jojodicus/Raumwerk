@@ -32,7 +32,7 @@ export function live(
     const answers = (s: State) =>
       new Map(s.notes.map((n) => [n.id, n.answer?.text]));
     const old = answers(mine),
-      names = mine.variants.map((v) => v.name);
+      known = mine.variants.map((v) => v.id);
     // Earlier steps get the changes too, so undo never takes them back.
     const from = base;
     plan.rebase((s) => merge(from, s, theirs));
@@ -41,15 +41,22 @@ export function live(
         text && text !== old.get(id) ? [id] : [],
       ),
       layouts: theirs.variants
-        .filter((v) => v.by === "assistant" && !names.includes(v.name))
-        .map((v) => v.name),
+        .filter((v) => v.by === "assistant" && !known.includes(v.id))
+        .map((v) => v.id),
     });
   }
   function agree(s: State, at: string) {
     base = s;
     version = at;
-    store.agree(s);
+    store.agree(s, plan.state);
   }
+  const send = (body: string) =>
+    fetch("./live", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "If-Match": version },
+      body,
+      keepalive: body.length < 60000,
+    });
   async function round() {
     const got = await fetch("./live", {
       headers: { Accept: "application/json", "If-None-Match": version },
@@ -82,26 +89,29 @@ export function live(
       settled = mine;
       return;
     }
-    const data = JSON.stringify(mine);
-    const put = await fetch("./live", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", "If-Match": version },
-      body: data,
-      // Outlives a closed page, up to the size browsers allow.
-      keepalive: data.length < 60000,
-    });
+    const put = await send(JSON.stringify(mine));
     if (put.ok) {
       agree(mine, ((await put.json()) as { version: string }).version);
       settled = mine;
     }
     // Someone was faster. Their change is joined first.
     else if (put.status === 409) version = "";
+    else throw Error("Not shared");
+  }
+  // The server may be stopped for a while. Two misses in a row count.
+  let missed = 0;
+  function reached(ok: boolean) {
+    if (ok && missed > 1) toast("Shared again");
+    missed = ok ? 0 : missed + 1;
+    if (missed === 2 && there)
+      toast("Not shared right now. Changes stay in this browser");
   }
   const sync = () =>
     alone
       ? Promise.resolve()
       : (running ??= round()
-          .catch(() => undefined)
+          .then(() => reached(true))
+          .catch(() => reached(false))
           .finally(() => (running = undefined)));
   plan.listen(() => {
     common = plan.state;
@@ -112,7 +122,12 @@ export function live(
     if (there && !document.hidden) void sync();
   }, 1500);
   addEventListener("focus", () => void sync());
-  addEventListener("pagehide", () => void sync());
+  // Outlives the closed page, up to the size browsers allow.
+  addEventListener("pagehide", () => {
+    if (!there || plan.state === settled) return;
+    const body = JSON.stringify(plan.state);
+    if (body.length < 60000) void send(body).catch(() => undefined);
+  });
   void sync();
   return {
     // Another tab saved. Its changes join this one, below its undo steps.

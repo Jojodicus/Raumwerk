@@ -16,6 +16,8 @@ export type DoorSpec = {
   hinge?: "start" | "end";
   // A passage without a leaf.
   open?: boolean;
+  // For balconies and terraces.
+  glass?: boolean;
 };
 export type WindowSpec = {
   wall: Side;
@@ -50,6 +52,8 @@ export type RoomSpec = {
   doors?: (string | DoorSpec)[];
   windows?: (Side | WindowSpec)[];
   furniture?: FurnitureSpec[];
+  // Rooms with a toilet, shower or bathtub get tiles by themselves.
+  floor?: "wood" | "tiles";
   // Anything made by hand, in metres from the top left floor corner.
   items?: Item[];
 };
@@ -61,6 +65,8 @@ export type HomeSpec = {
   height?: number;
   innerWall?: number;
   outerWall?: number;
+  // Measured spans over several rooms, walls between them included.
+  spans?: { rooms: string[]; width?: number; depth?: number }[];
   rooms: RoomSpec[];
 };
 type Placed = RoomSpec & { height: number; x: number; z: number };
@@ -258,6 +264,68 @@ function corners(rooms: Placed[], list: Wall[]) {
         else wall.from = Math.min(wall.from, x - wide);
       }
 }
+const floor = (r: RoomSpec): Item => {
+  const wet = r.furniture?.some((f) =>
+      ["toilet", "shower", "bathtub"].includes(f.kind),
+    ),
+    plain = k.floor(r.width, r.depth);
+  if ((r.floor ?? (wet ? "tiles" : "wood")) === "wood") return plain;
+  const [{ size, offset }] = plain.parts,
+    n = [size[0], size[2]].map((s) => Math.max(1, Math.round(s / 0.6)));
+  // Single tiles with a joint, on a darker bed.
+  const [w, d] = [size[0] / n[0], size[2] / n[1]];
+  return {
+    ...plain,
+    parts: [
+      {
+        ...k.box([size[0], size[1] - 0.004, size[2]], "#8d8a83", [
+          offset[0],
+          offset[1] - 0.002,
+          offset[2],
+        ]),
+        surface: "stone",
+      },
+      ...Array.from({ length: n[0] * n[1] }, (_, i) => ({
+        ...k.box(
+          [w - 0.004, 0.004, d - 0.004],
+          "#b9b6ae",
+          [
+            offset[0] - size[0] / 2 + ((i % n[0]) + 0.5) * w,
+            offset[1] + size[1] / 2 - 0.002,
+            offset[2] - size[2] / 2 + (Math.floor(i / n[0]) + 0.5) * d,
+          ],
+          false,
+        ),
+        surface: "stone" as const,
+      })),
+    ],
+  };
+};
+// A pane in a white frame instead of the flush leaf.
+function glazed(door: Item): Item {
+  const [leaf, ...rest] = door.parts,
+    [w, h, t] = leaf.size,
+    [x, y] = leaf.offset,
+    b = 0.09;
+  const bar = (size: V, at: V) => ({
+    ...k.box(size, k.white, at),
+    radius: 0.004,
+  });
+  return {
+    ...door,
+    parts: [
+      {
+        ...k.box([w - 2 * b, h - 2 * b, 0.012], "#dcebea", leaf.offset),
+        surface: "glass",
+      },
+      ...[-1, 1].flatMap((s) => [
+        bar([b, h, t], [x + (s * (w - b)) / 2, y, 0]),
+        bar([w - 2 * b, b, t], [x, y + (s * (h - b)) / 2, 0]),
+      ]),
+      ...rest,
+    ],
+  };
+}
 export function home(spec: HomeSpec): Project {
   const { innerWall = 0.12, outerWall = 0.3 } = spec;
   if (!spec.rooms.length) throw Error("A home needs at least one room.");
@@ -266,6 +334,26 @@ export function home(spec: HomeSpec): Project {
       throw Error(`${name} is ${t}. Use 0.05 to ${reachOfWall} metres.`);
   const placed = place(spec, innerWall),
     list = walls(placed, outerWall);
+  for (const span of spec.spans ?? [])
+    for (const [key, at, name] of [
+      ["width", "x", "wide"],
+      ["depth", "z", "deep"],
+    ] as const) {
+      const want = span[key];
+      if (want === undefined) continue;
+      const some = span.rooms.map((id) => {
+        const room = placed.find((r) => r.id === id);
+        if (!room) throw Error(`spans: no room "${id}".`);
+        return room;
+      });
+      const got =
+        Math.max(...some.map((r) => r[at] + r[key])) -
+        Math.min(...some.map((r) => r[at]));
+      if (Math.abs(got - want) > 0.02)
+        throw Error(
+          `${some.map((r) => r.name).join(" and ")} together are ${metres(got)} ${name}, but ${metres(want)} was measured. Measure again which one is off.`,
+        );
+    }
   const built = new Map(
     placed.map((r) => {
       const ceiling = k.ceiling(r.width + 0.1, r.depth + 0.1, r.height);
@@ -286,7 +374,7 @@ export function home(spec: HomeSpec): Project {
         }),
         ports: [],
         items: [
-          k.floor(r.width, r.depth),
+          floor(r),
           ceiling,
           k.fixture(
             [r.width / 2, r.height - 0.19, r.depth / 2],
@@ -375,7 +463,7 @@ export function home(spec: HomeSpec): Project {
     };
     for (const entry of r.doors ?? []) {
       const d = typeof entry === "string" ? { to: entry } : entry,
-        { width = 0.885, open, hinge = "start" } = d,
+        { width = 0.885, open, glass, hinge = "start" } = d,
         outer = sides.includes(d.to as Side),
         other = placed.find((o) => o.id === d.to),
         what = `the door to "${d.to}"`;
@@ -479,7 +567,9 @@ export function home(spec: HomeSpec): Project {
       const swing = Math.cos(into - yaw) > 0 ? -1 : 1;
       put(
         owner,
-        k.door([0, 0, 0], yaw, leaf, top - 0.05, (swing * Math.PI) / 2),
+        (glass ? glazed : (plain: Item) => plain)(
+          k.door([0, 0, 0], yaw, leaf, top - 0.05, (swing * Math.PI) / 2),
+        ),
         "door-" + far,
         point(
           wall,

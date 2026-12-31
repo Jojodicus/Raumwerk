@@ -2,6 +2,12 @@
 
 Everything about your home is in `references`. Drop new files into `references/inbox`. Your assistant files the rest.
 
+## Back up
+
+Say: **"Back up my references folder to a private repository."**
+
+Without one, copy the folder to another disk. Photos can contain GPS positions.
+
 ## Scan a room
 
 1. Use Scaniverse or another app that exports a textured **mesh** as **GLB**.
@@ -13,12 +19,6 @@ Everything about your home is in `references`. Drop new files into `references/i
 Then say: **"Check my scan against my measurements."**
 
 The menu at the top left has **Look at a room scan**.
-
-## Back up
-
-Say: **"Back up my references folder to a private repository."**
-
-Without one, copy the folder to another disk. Photos can contain GPS positions.
 
 ## Add a second home
 

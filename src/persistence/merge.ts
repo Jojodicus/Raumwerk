@@ -1,6 +1,7 @@
-import type { Note, State } from "./state.ts";
+import { initial, type Note, type State } from "./state.ts";
 // Joins two states that grew from the same base, piece by piece. Whoever
-// changed something keeps it. Nothing that both changed is lost silently.
+// changed something keeps it. If both changed the same piece, the own change
+// counts. Two texts for one note are both kept.
 type Variant = State["variants"][number];
 type Table<T> = Record<string, T>;
 // Files do not keep the order of keys.
@@ -58,6 +59,7 @@ function layout(b: Variant | undefined, m: Variant, t: Variant): Variant {
       three(table(b?.additions), table(m.additions), table(t.additions)),
     );
   return {
+    id: m.id,
     name: m.name === b?.name ? t.name : m.name,
     ...((m.by ?? t.by) && { by: m.by ?? t.by }),
     actions: three(b?.actions ?? {}, m.actions, t.actions),
@@ -71,28 +73,25 @@ export function merge(
   mine: State,
   theirs: State,
 ): State {
-  // The first layout is the original, whatever its name.
-  const layouts = (s?: State) =>
-    Object.fromEntries(
-      (s?.variants ?? []).map((v, i) => [i ? "=" + v.name : "original", v]),
-    );
-  const [b, m, t] = [layouts(base), layouts(mine), layouts(theirs)];
-  // Without a common past, equal names do not mean the same layout.
-  if (!base)
-    for (const key of Object.keys(m)) {
-      const [own, other] = [m[key], t[key]];
-      if (!other || same({ ...own, actions: 0 }, { ...other, actions: 0 }))
-        continue;
-      delete m[key];
-      if (!Object.keys(own.edits).length && !own.removed && !own.additions)
-        continue;
-      let name = own.name;
-      for (let n = 2; t["=" + name] || m["=" + name]; n++)
-        name = `${own.name.slice(0, 44)} ${n}`;
-      m["=" + name] = { ...own, name };
-    }
-  const { original, ...others } = three(b, m, t, layout);
-  const own = mine.variants[mine.active].name;
+  // Without a common past, layouts from older files that differ share only
+  // their name. Both stay.
+  const chosenId = mine.variants[mine.active].id,
+    apart = new Map<string, string>();
+  const own = mine.variants.flatMap((v) => {
+    const other = theirs.variants.find((t) => t.id === v.id);
+    if (base || !other || same({ ...v, actions: 0 }, { ...other, actions: 0 }))
+      return [v];
+    if (!Object.keys(v.edits).length && !v.removed && !v.additions) return [];
+    const id = v.id + "+";
+    apart.set(v.id, id);
+    return [{ ...v, id }];
+  });
+  const { original, ...others } = three(
+    table(base?.variants),
+    table(own),
+    table(theirs.variants),
+    layout,
+  );
   const list = three(
     table(base?.notes),
     table(mine.notes),
@@ -103,9 +102,20 @@ export function merge(
   const order = [...theirs.notes, ...mine.notes],
     all = [...new Set(order.map((n) => n.id))].flatMap((id) => list[id] ?? []);
   const variants = [original, ...Object.values(others)];
-  // Everyone looks at the layout they chose.
-  const active = mine.active
-    ? variants.findIndex((v, i) => i && v.name === own)
-    : 0;
+  // Two devices may choose the same name.
+  const names = new Set<string>();
+  for (const [i, v] of variants.entries()) {
+    let { name } = v;
+    for (let n = 2; names.has(name); n++) name = `${v.name.slice(0, 44)} ${n}`;
+    names.add(name);
+    if (name !== v.name) variants[i] = { ...v, name };
+  }
+  // Everyone looks at the layout they chose. A new device starts where the
+  // last one was.
+  const blank = !base && same(mine, initial()),
+    id = blank
+      ? theirs.variants[theirs.active].id
+      : (apart.get(chosenId) ?? chosenId),
+    active = variants.findIndex((v) => v.id === id);
   return { version: 2, active: Math.max(0, active), notes: all, variants };
 }

@@ -481,10 +481,10 @@ footer {
 }
 #lamps i {
   position: fixed;
-  top: -11px;
-  left: -11px;
-  width: 22px;
-  height: 22px;
+  top: -9px;
+  left: -9px;
+  width: 18px;
+  height: 18px;
   border: 1.5px dashed #6d6653;
   border-radius: 50%;
   background: #ffffffb0;
@@ -493,7 +493,7 @@ footer {
 #lamps i::after {
   content: "";
   position: absolute;
-  inset: 5px;
+  inset: 3.5px;
   border-radius: 50%;
   background: #b9b4a5;
 }
@@ -1367,6 +1367,10 @@ dialog :is(th, td) {
   }
 }
 @media (pointer: coarse) {
+  /* A finger needs the room around the selection. */
+  body:has(#bar:not([hidden])) #you {
+    display: none;
+  }
   button,
   .button {
     min-height: 44px;

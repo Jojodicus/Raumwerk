@@ -129,18 +129,22 @@ const hand = pointer(canvas, list, eye, plan, things, walk, {
   toggle,
   hint,
 });
+let told = -Infinity;
 const shared = live(
   plan,
   store,
   () => things.dragging,
   ({ notes: answers, layouts: fresh }) => {
-    if (fresh.length)
-      toast("New layout: " + fresh.join(", "), [
+    if (fresh.length) {
+      const at = () => plan.state.variants.findIndex((v) => v.id === fresh[0]);
+      told = performance.now();
+      toast("New layout: " + plan.state.variants[at()].name, [
         "Show",
-        () =>
-          plan.open(plan.state.variants.findIndex((v) => v.name === fresh[0])),
+        () => plan.open(at()),
       ]);
-    else if (answers.length)
+    }
+    // The answer that comes with a layout does not hide it.
+    else if (answers.length && performance.now() - told > 7000)
       toast(
         answers.length === 1
           ? "Your assistant answered a note"
@@ -390,6 +394,8 @@ function revert(step: () => void) {
   const { active } = plan.state,
     before = parts();
   step();
+  // The change was made in another layout, which is shown again.
+  if (plan.state.active !== active) toast("Back in " + plan.variant.name);
   if (!focused || eye.view === "walk" || plan.state.active !== active) return;
   const after = parts();
   const changed = [...after, ...before].filter(
@@ -491,7 +497,7 @@ addEventListener("keydown", (ev) => {
         ? el("ask").click()
         : hand.use("pin"),
     r: () => things.rotate(ev.shiftKey ? Math.PI / 2 : -Math.PI / 2),
-    a: () => eye.view !== "walk" && el("add").click(),
+    i: () => el("add").click(),
     f: () => eye.view !== "walk" && focus(focused),
     e: () => eye.inside && target && toggle(target),
     delete: things.remove,
@@ -863,7 +869,7 @@ function draw(now: number, fading = false) {
         ? [...things.family(selected), ...(clash ? things.family(clash) : [])]
         : marked,
     hand.hovered && !things.dragging ? things.family(hand.hovered) : [],
-    clash || flagged.length ? "#d9482b" : "#16a673",
+    things.bad || flagged.length ? "#d9482b" : "#16a673",
   );
   const flying = eye.flying;
   const visible = (p: T.Vector3) => {

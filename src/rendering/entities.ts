@@ -235,7 +235,7 @@ export function entities(
       );
     }
     const arc = swing(item, pose, bounds);
-    if (arc) v.model.add(arc);
+    if (arc) v.model.add(arc.lines);
     return {
       g,
       item,
@@ -252,8 +252,10 @@ export function entities(
       // Walls cut open and the ways of doors, or the whole piece.
       plan(on: boolean) {
         if (cut) cut.visible = on;
-        if (arc) arc.visible = on && g.visible;
+        if (arc) arc.lines.visible = on && g.visible;
       },
+      // Where a room door swings.
+      way: arc?.way,
       lights,
       get lit() {
         return !!light && lit;

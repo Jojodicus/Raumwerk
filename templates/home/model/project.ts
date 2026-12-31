@@ -18,6 +18,8 @@ export const project = home({
         { kind: "sofa", wall: "bottom", at: 1.2 },
         { kind: "coffee-table", x: 2.25, z: 2.5 },
         { kind: "tv", wall: "top", at: 1.45 },
+        { kind: "rug", x: 2.25, z: 2.3 },
+        { kind: "plant", x: 0.4, z: 3.5 },
       ],
     },
     {

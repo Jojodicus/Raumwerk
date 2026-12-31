@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 const folder = "test-results/live";
 const home = async (...args: string[]) =>
   (
-    await promisify(execFile)("node", ["scripts/home.ts", ...args], {
+    await promisify(execFile)("pnpm", ["-s", "notes", ...args], {
       env: { ...process.env, RAUMWERK_LIVE: folder },
     })
   ).stdout;
@@ -42,7 +42,7 @@ test("notes and layouts travel without files", async ({ page: p, browser }) => {
   );
   writeFileSync(
     folder + "/changes.json",
-    JSON.stringify({ edits: { "studio/table": { p: [2.5, 0, 2.2] } } }),
+    JSON.stringify({ move: { "studio/table": { x: 2.5, z: 2.2 } } }),
   );
   await home("layout", "Wider path", folder + "/changes.json");
   await expect(p.locator("#toastText")).toHaveText("New layout: Wider path");

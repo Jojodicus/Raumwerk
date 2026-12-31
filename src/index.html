@@ -234,19 +234,20 @@
               id="width"
               type="number"
               min="1"
-              max="2000"
+              max="800"
               step="any" /></label
           ><label
             >Depth<input
               id="depth"
               type="number"
               min="1"
-              max="2000"
+              max="800"
               step="any" /></label
           ><label
-            >Height<input id="tall" type="number" min="1" max="2000" step="any"
+            >Height<input id="tall" type="number" min="1" max="800" step="any"
           /></label>
           <span>cm</span>
+          <button id="gapFill" type="button" hidden>Fill the gap</button>
           <button id="resetSize" type="button">Reset</button>
         </div>
         <div>
@@ -341,7 +342,7 @@
       </div>
       <button id="send" type="button" class="primary">
         <i data-lucide="send"></i><i data-lucide="check"></i
-        ><span id="sendText" role="status"></span>
+        ><span id="sendText"></span>
       </button>
     </aside>
 
@@ -377,7 +378,7 @@
           id="add"
           type="button"
           popovertarget="catalog"
-          title="Add furniture (A)"
+          title="Add furniture (I)"
         >
           <i data-lucide="sofa"></i>Add
         </button>
@@ -462,7 +463,7 @@
             <td>Rotate, remove</td>
           </tr>
           <tr>
-            <th><kbd>A</kbd><kbd>Ctrl</kbd><kbd>D</kbd></th>
+            <th><kbd>I</kbd><kbd>Ctrl</kbd><kbd>D</kbd></th>
             <td>Add, duplicate</td>
           </tr>
           <tr>

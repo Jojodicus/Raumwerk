@@ -293,3 +293,35 @@ test("a closed door stops the walker, an open one lets them through", async () =
     sim.world.free();
   }
 });
+test("measured spans are compared, wet rooms are tiled, balcony doors glazed", () => {
+  const rooms: Parameters<typeof home>[0]["rooms"] = [
+    { id: "kitchen", name: "Kitchen", width: 3.45, depth: 3 },
+    {
+      id: "bath",
+      name: "Bath",
+      width: 2.05,
+      depth: 3,
+      rightOf: "kitchen",
+      doors: ["kitchen", { to: "right", glass: true }],
+      furniture: [{ kind: "toilet", wall: "top" }],
+    },
+  ];
+  const make = (width: number) =>
+    home({
+      title: "t",
+      storage: "t",
+      rooms,
+      spans: [{ rooms: ["kitchen", "bath"], width }],
+    });
+  expect(() => make(5.55)).toThrow(/together are 5.62 m wide, but 5.55 m/);
+  const bath = make(5.62)
+    .rooms.flat()
+    .find((r) => r.id === "bath")!;
+  const floor = bath.items.find((i) => i.id === "floor")!;
+  expect(floor.parts[1].surface).toBe("stone");
+  expect(
+    bath.items.some(
+      (i) => i.action === "door" && i.parts[0].surface === "glass",
+    ),
+  ).toBe(true);
+});

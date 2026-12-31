@@ -8,7 +8,7 @@ import type { Entity } from "../rendering/entities";
 import { transform } from "../core/model";
 import { cm, dock, project, sheet, undock } from "./overlay";
 import { length, midpoint, pinLayer } from "./pins";
-import { copyText, el, field, iconButton, make, toast, wake } from "./ui";
+import { copyText, el, field, iconButton, make, say, toast, wake } from "./ui";
 function describe(a: Anchor) {
   const room = apartment.find((x) => x.room.id === a.room)?.room;
   const object = room?.items.find((i) => room.id + "/" + i.id === a.object);
@@ -373,6 +373,7 @@ export function notebook(
         ? "Copied. Paste it to your assistant"
         : `Tell your assistant: ${request}`;
     el("send").classList.add("sent");
+    say(el("sendText").textContent);
   };
   return {
     close,
@@ -435,4 +436,3 @@ export function notebook(
     },
   };
 }
-export type Notebook = ReturnType<typeof notebook>;

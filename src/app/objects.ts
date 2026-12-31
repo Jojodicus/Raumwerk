@@ -53,6 +53,7 @@ export function objects(
     obstacles: Block[] = [],
     measured: number[] = [],
     clash: Entity | undefined,
+    bad = false,
     busy = false,
     corner = 0,
     nudged = false,
@@ -95,7 +96,10 @@ export function objects(
       )
       .flatMap((o) =>
         o.parts
-          .filter(({ b }) => b.solid && !b.shape && !b.turn && !b.tilt)
+          .filter(
+            ({ b }) =>
+              b.solid && (!b.shape || b.shape === "pot") && !b.turn && !b.tilt,
+          )
           .map(({ mesh, b }) => {
             mesh.updateWorldMatrix(true, false);
             const [x, y, z] = b.size.map((n) => n / 2);
@@ -137,6 +141,24 @@ export function objects(
     const [dx, dz] = local(e, [by[0] + fix[0], by[1] + fix[1]]);
     return { p: [from.p[0] + dx, from.p[1], from.p[2] + dz] };
   }
+  // A room door that cannot open past these pieces.
+  const low = (e: Entity) => e.bounds.max.y * e.g.scale.y < 0.03;
+  function barred(pieces: Entity[]) {
+    const solid = pieces.filter(
+      (e) => !low(e) && e.g.position.y + e.bounds.min.y * e.g.scale.y < 2,
+    );
+    return list.find(
+      (door) =>
+        !door.owner &&
+        door.way?.some((point) =>
+          solid.some((e) => {
+            const p = e.g.worldToLocal(point.clone().setY(e.g.position.y)),
+              { min, max } = e.bounds;
+            return p.x > min.x && p.x < max.x && p.z > min.z && p.z < max.z;
+          }),
+        ),
+    );
+  }
   function inspect() {
     if (!selected) return;
     const own = block(selected);
@@ -155,10 +177,20 @@ export function objects(
           )
         : undefined;
     clash = hit ? list.find((o) => o.id === hit) : undefined;
-    el("clash").hidden = !clash;
-    el("clash").textContent = clash
-      ? "Overlaps " + clash.item.name.toLowerCase()
-      : "";
+    const middle = selected.g.position,
+      lost =
+        touched &&
+        floors.every((f) => away(f, middle.x, middle.z) > 0) &&
+        canEdit(selected.item);
+    let trouble = clash && "Overlaps " + clash.item.name.toLowerCase();
+    if (lost) trouble = "Outside the home";
+    else if (!clash && touched && canEdit(selected.item)) {
+      clash = barred(relatives);
+      trouble = clash && "Blocks the " + clash.item.name.toLowerCase();
+    }
+    bad = !!trouble;
+    el("clash").hidden = !trouble;
+    el("clash").textContent = trouble ?? "";
   }
   function panel(name?: "colours" | "sizes") {
     for (const id of ["colours", "sizes"] as const) {
@@ -459,6 +491,13 @@ export function objects(
     input.onblur = () => {
       if (!open || !selected) return;
       const same = input.value === String(+(measured[side] * 100).toFixed(1));
+      // Beyond the opposite side it would leave the room.
+      const most = measured[side] + Math.max(0, measured[(side + 2) % 4]);
+      if (+input.value / 100 > most + 0.0005) {
+        shake(tag);
+        toast("At most " + cm(most));
+        return close();
+      }
       if (!input.value || !input.checkValidity()) shake(tag);
       if (same || !input.value || !input.checkValidity()) return close();
       const e = selected,
@@ -471,6 +510,27 @@ export function objects(
     };
     return { tag, label, input };
   });
+  // Grows sideways until both neighbours are reached.
+  const broad = () => {
+    const turns = Math.round((now(selected!).yaw / Math.PI) * 2);
+    const side = Math.abs(turns) % 2;
+    return [measured[side], measured[side + 2]];
+  };
+  el("gapFill").onclick = () => {
+    const e = selected;
+    if (!e) return;
+    const [right, left] = broad(),
+      { p, yaw } = now(e),
+      scale = [...(plan.variant.edits[e.id]?.scale ?? [1, 1, 1])] as V;
+    const wide = e.bounds.getSize(new T.Vector3()).x;
+    scale[0] += (right + left) / wide;
+    const side = Math.abs(Math.round((yaw / Math.PI) * 2)) % 2,
+      by = (right - left) / 2;
+    plan.place(e, {
+      p: side ? [p[0], p[1], p[2] + by] : [p[0] + by, p[1], p[2]],
+      scale,
+    });
+  };
   // Dragging the handle turns the object around its centre.
   let turning: { yaw: number; start: number } | undefined;
   let bearing: (ev: PointerEvent) => number | undefined = () => undefined;
@@ -534,6 +594,10 @@ export function objects(
     get clash() {
       return clash;
     },
+    // Something is wrong with where the selection stands.
+    get bad() {
+      return !!selected && bad;
+    },
     get dragging() {
       return busy;
     },
@@ -586,6 +650,14 @@ export function objects(
         inspect();
         if (nudged) say(cm(Math.min(...measured)) + " free");
         nudged = false;
+        const spare = canEdit(e.item) ? broad() : [];
+        const total = (spare[0] ?? 0) + (spare[1] ?? 0);
+        el("gapFill").hidden =
+          !spare.length ||
+          Math.min(...spare) < 0 ||
+          total < 0.005 ||
+          total > 1.2 ||
+          Math.abs(Math.sin(2 * now(e).yaw)) > 0.02;
       }
       const labels: { x: number; y: number }[] = [];
       const own = visible ? block(e) : undefined;

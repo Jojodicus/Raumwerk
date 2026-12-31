@@ -6,7 +6,7 @@ Drag a piece on the plan. In 3D, click it first. Click a distance to type an exa
 
 Furniture in **Original** never moves. Your first change starts a draft.
 
-**Add** has new furniture and everything you removed.
+**Add** has new furniture and the original pieces you removed.
 
 - Hold **Alt** to stop snapping.
 - On the plan, click again to reach a piece underneath.

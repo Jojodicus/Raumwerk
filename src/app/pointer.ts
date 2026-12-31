@@ -87,12 +87,13 @@ export function pointer(
     // Lamps have a small symbol on the plan, which wins over what is below.
     const lamp =
       eye.view === "top" &&
+      !tool &&
       eye.scale > crowded &&
       !!hits[0] &&
       list.find((e) => {
         if (!e.g.visible || !overhead(e)) return false;
         const p = project(e.g.position, eye.current());
-        return !!p && Math.hypot(p.x - pointed.x, p.y - pointed.y) < 15;
+        return !!p && Math.hypot(p.x - pointed.x, p.y - pointed.y) < 10;
       });
     if (lamp)
       return {
@@ -110,7 +111,11 @@ export function pointer(
     !!e?.item.action && !canEdit(e.item) && !e.owner;
   // A visible place to stand.
   const ground = ({ hit, e }: Pick) =>
-    hit && e && /^floor|rug|threshold/.test(e.item.id) && hit.point.y < 0.3
+    hit &&
+    e &&
+    (/^floor|threshold/.test(e.item.id) ||
+      e.item.parts.some((b) => b.surface === "rug")) &&
+    hit.point.y < 0.3
       ? hit.point
       : undefined;
   let tool: Tool,

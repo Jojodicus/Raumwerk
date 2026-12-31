@@ -943,3 +943,38 @@ test("a still scene is not redrawn", async ({ page: p }) => {
   await p.mouse.wheel(0, 200);
   await expect.poll(draws).toBeGreaterThan(before);
 });
+test("mistakes are named where they happen", async ({ page: p }) => {
+  await show(p, "top");
+  await click(p, ...table);
+  // More than the room has.
+  const right = p.locator("#gaps button").first();
+  await right.click();
+  await p.keyboard.type("900");
+  await p.keyboard.press("Enter");
+  await expect(p.locator("#toastText")).toContainText("At most");
+  await expect(p.locator("#layoutName")).toHaveText("Original");
+  await drag(p, table, [4, 2.3]);
+  await expect(p.locator("#clash")).toHaveText("Blocks the door");
+  await p.click("#undo");
+  await expect(p.locator("#clash")).toBeHidden();
+  // Undoing leads back to the layout the change was made in.
+  await expect(p.locator("#layoutName")).toHaveText("Original");
+});
+test("a piece fills a gap", async ({ page: p }) => {
+  await show(p, "top");
+  // It stands between the plant and the corner.
+  await click(p, 3.6, 0.3);
+  await expect(p.locator("#name")).toHaveText("Sideboard");
+  await p.click("#sizesButton");
+  await expect(p.locator("#gapFill")).toBeHidden();
+  const wide = 280;
+  await p.fill("#width", String(wide));
+  await p.press("#width", "Enter");
+  await expect(p.locator("#gapFill")).toBeVisible();
+  await p.click("#gapFill");
+  await expect
+    .poll(async () => +(await p.inputValue("#width")))
+    .toBeGreaterThan(wide + 5);
+  await expect(p.locator("#clash")).not.toContainText("plant");
+  await expect(p.locator("#gapFill")).toBeHidden();
+});

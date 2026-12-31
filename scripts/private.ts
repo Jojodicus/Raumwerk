@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 const root = resolve(import.meta.dirname, "..");
 // RAUMWERK_PROJECT selects a folder under references. Default: apartment.
 export function privateProject(name = process.env.RAUMWERK_PROJECT) {
@@ -20,4 +22,12 @@ export function privateProject(name = process.env.RAUMWERK_PROJECT) {
       return this;
     },
   };
+}
+// Lets scripts import the own home in place of the demo.
+export function useProject(entry: string) {
+  const url = pathToFileURL(entry).href;
+  registerHooks({
+    resolve: (name, context, next) =>
+      name === "#project" ? { url, shortCircuit: true } : next(name, context),
+  });
 }

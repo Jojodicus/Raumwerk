@@ -31,6 +31,7 @@ export type Anchor = Note["start"];
 const action = z.union([z.boolean(), z.literal("back")]);
 export type Action = z.infer<typeof action>;
 const variant = z.strictObject({
+  id: z.string().min(1),
   name: z.string().trim().min(1).max(48),
   by: z.literal("assistant").optional(),
   actions: z.record(z.string(), action),
@@ -83,9 +84,21 @@ const first = z.object({
   active: z.int().nonnegative(),
   variants: z.array(z.looseObject({ notes: z.array(note).default([]) })),
 });
+// Older files knew layouts by name only. Every device derives the same IDs.
+function identified(value: unknown): unknown {
+  const s = value as { variants?: { id?: string; name?: string }[] };
+  if (!Array.isArray(s.variants)) return value;
+  return {
+    ...s,
+    variants: s.variants.map((v, i) => ({
+      id: i ? "name:" + v.name : "original",
+      ...v,
+    })),
+  };
+}
 function upgrade(value: unknown): unknown {
   const old = first.safeParse(value).data;
-  if (!old) return value;
+  if (!old) return identified(value);
   const { active, variants } = old,
     all: Note[] = [],
     origin = new Map<Note, string>();
@@ -110,14 +123,14 @@ function upgrade(value: unknown): unknown {
       origin.set(kept, n.id);
       all.push(kept);
     }
-  return {
+  return identified({
     version: 2,
     active,
     notes: all,
     variants: variants.map((v) =>
       Object.fromEntries(Object.entries(v).filter(([key]) => key !== "notes")),
     ),
-  };
+  });
 }
 export const outdated = (s: string) =>
   (JSON.parse(s) as { version?: number }).version === 1;
@@ -136,7 +149,7 @@ export const initial = (): State => ({
   version: 2,
   active: 0,
   notes: [],
-  variants: [{ name: "Original", actions: {}, edits: {} }],
+  variants: [{ id: "original", name: "Original", actions: {}, edits: {} }],
 });
 // Photos are large and never change, so they are neither copied nor checked.
 export const copy = (s: State): State => ({
@@ -147,7 +160,8 @@ export const copy = (s: State): State => ({
 export const check = (s: State) =>
   schema.parse({ ...s, notes: s.notes.map((n) => ({ ...n, photos: [] })) });
 export function fork(s: State, name: string) {
-  const next = { ...structuredClone(s.variants[s.active]), name };
+  const id = [...crypto.getRandomValues(new Uint32Array(2))].join("-"),
+    next = { ...structuredClone(s.variants[s.active]), id, name };
   delete next.by;
   s.active = s.variants.push(next) - 1;
 }

@@ -8,3 +8,5 @@ Review the diff, tests and docs/status/current.md. Replace obsolete claims with 
 When guidance causes a mistake, improve the smallest relevant instruction. Prefer a regression test for enforceable behavior. Link to the owning document and delete repeated advice.
 
 Run pnpm validate:agents. Review the printed word totals and trim before adding. Never raise limits just to pass.
+
+Test documented commands literally.
