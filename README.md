@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="src/raumwerk.svg" width="112" alt="" />
+
 # Raumwerk
 
 ### Your home in 3D. Built by your AI assistant, arranged by you.
