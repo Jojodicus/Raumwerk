@@ -7,6 +7,9 @@ export default defineConfig({
   testDir: "tests",
   testMatch: "*.spec.ts",
   workers: 1,
+  // Lets CI shards split the tests of one file.
+  fullyParallel: true,
+  reporter: "list",
   // Hosted Chromium renders WebGL in software on a shared runner.
   timeout: process.env.CI ? 150000 : 60000,
   expect: { timeout: process.env.CI ? 20000 : 5000 },

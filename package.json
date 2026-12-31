@@ -42,6 +42,7 @@
     "notes": "node scripts/notes.ts",
     "validate:model": "node scripts/model.ts",
     "validate:agents": "node scripts/agents.ts",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm validate:agents && pnpm validate:model && pnpm test && pnpm test:e2e"
+    "check:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm validate:agents && pnpm validate:model && pnpm test",
+    "check": "pnpm check:fast && pnpm test:e2e"
   }
 }
