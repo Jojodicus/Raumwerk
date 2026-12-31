@@ -7,7 +7,8 @@ export default defineConfig({
   testDir: "tests",
   testMatch: "*.spec.ts",
   workers: 1,
-  timeout: 60000,
+  // Hosted Chromium renders WebGL in software on a shared runner.
+  timeout: process.env.CI ? 150000 : 60000,
   use: {
     baseURL: "http://localhost:5182",
     viewport: { width: 1100, height: 740 },
