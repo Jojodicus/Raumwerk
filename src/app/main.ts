@@ -4,6 +4,7 @@ import "./style.css";
 import * as T from "three";
 import { view } from "../rendering/view";
 import { entities, type Entity } from "../rendering/entities";
+import { bounce } from "../rendering/bounce";
 import { physics, step } from "../physics/world";
 import { apartment, roomAt } from "../rooms/assembly";
 import { project } from "#project";
@@ -18,7 +19,10 @@ const canvas = document.querySelector("canvas")!,
   v = view(canvas, project.focus),
   sim = await physics(project.start);
 const list = entities(v, sim),
-  edit = editor(v.model, await storage(project.storage));
+  edit = editor(v.model, await storage(project.storage)),
+  light = v.contact
+    ? bounce(v.renderer, v.scene, list, edit.state, v.ambient)
+    : undefined;
 let mode = "plan",
   camera: T.Camera = v.orbit,
   target: Entity | undefined;
@@ -139,6 +143,8 @@ function setMode(m: string, top = planTop) {
   v.controls.enabled = camera === v.orbit;
   v.planControls.enabled = camera === v.top;
   v.grid.visible = !walking();
+  // Outer faces and cut walls lie outside the captured rooms.
+  if (light) v.ambient.intensity = walking() ? 0.3 : 0.8;
   el("play").hidden = !walking();
   el("room").hidden = walking();
   document.querySelector("footer")!.hidden = walking();
@@ -189,11 +195,16 @@ const aim = [
     ]),
   ),
 ];
+if (light) {
+  v.scene.environmentIntensity = 0.45;
+  v.renderer.toneMappingExposure = 0.62;
+}
 setMode("plan");
 // The scene is redrawn only after input or when something in it changes.
 let fresh = 2,
   until = 0,
-  drawn = "";
+  drawn = "",
+  placed = "";
 function wake() {
   fresh = 2;
   until = performance.now() + 100;
@@ -273,6 +284,12 @@ function frame(now: number) {
     .map((n) => n.toFixed(5))
     .join();
   if (sight !== drawn || edit.state !== seen) wake();
+  const poses = list
+    .map(({ g }) => [...g.position, g.rotation.y].join())
+    .join();
+  if (poses !== placed || edit.state !== seen) light?.refresh();
+  else if (light?.settle()) wake();
+  placed = poses;
   drawn = sight;
   seen = edit.state;
   // Statistics measure continuous drawing.

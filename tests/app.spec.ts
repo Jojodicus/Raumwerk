@@ -270,3 +270,30 @@ test("Pin and measurement stay clear of the mobile editor", async ({
   await p.click("#walk");
   await expect(p.locator("#use")).toContainText("Open");
 });
+test("a still scene is not redrawn", async ({ page: p }) => {
+  await p.evaluate(() => {
+    const draw = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      document.body.dataset.draws = String(
+        Number(document.body.dataset.draws ?? 0) + 1,
+      );
+      return draw.apply(this, args);
+    };
+  });
+  const draws = () =>
+    p.evaluate(() => Number(document.body.dataset.draws ?? 0));
+  const during = async (ms: number) => {
+    const before = await draws();
+    await p.waitForTimeout(ms);
+    return (await draws()) - before;
+  };
+  await p.click("#top");
+  await expect.poll(draws).toBeGreaterThan(0);
+  await expect.poll(() => during(400), { timeout: 15000 }).toBe(0);
+  await p.click("#orbit");
+  await expect.poll(() => during(100)).toBe(0);
+  const before = await draws();
+  await p.mouse.move(500, 400);
+  await p.mouse.wheel(0, 200);
+  await expect.poll(draws).toBeGreaterThan(before);
+});

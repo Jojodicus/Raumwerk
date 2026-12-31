@@ -5,6 +5,8 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import type { Part } from "../core/model.ts";
 import { geometry } from "./geometry.ts";
 import { shading, accelerated } from "./shading.ts";
+// Phones in either orientation. A narrow desktop window keeps full quality.
+export const compact = Math.min(screen.width, screen.height) <= 700;
 export function view(
   canvas: HTMLCanvasElement,
   focus: { x: number; z: number },
@@ -12,7 +14,7 @@ export function view(
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.outputColorSpace = T.SRGBColorSpace;
-  renderer.shadowMap.enabled = innerWidth > 700;
+  renderer.shadowMap.enabled = !compact;
   renderer.shadowMap.type = T.PCFShadowMap;
   // Shadows are redrawn only after something moves. See main.ts.
   renderer.shadowMap.autoUpdate = false;
@@ -45,13 +47,8 @@ export function view(
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.008;
   sun.shadow.radius = 3;
-  scene.add(
-    grid,
-    sun,
-    sun.target,
-    new T.HemisphereLight("#f3f6ff", "#d9cbb8", 0.7),
-    model,
-  );
+  const ambient = new T.HemisphereLight("#f3f6ff", "#d9cbb8", 0.7);
+  scene.add(grid, sun, sun.target, ambient, model);
   const eye = new T.PerspectiveCamera(72, 1, 0.025, 100),
     orbit = new T.PerspectiveCamera(36, 1, 0.05, 120),
     top = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
@@ -86,6 +83,8 @@ export function view(
       textureWidth: Math.min(1024, Math.round(w * 1000)),
       textureHeight: Math.min(1024, Math.round(y * 1000)),
       clipBias: 0.001,
+      // Neutral in linear light. The default darkens and tints the image.
+      color: new T.Color(0.5, 0.5, 0.5),
     });
     plane.position.set(flat ? x / 2 + 0.0008 : 0, 0, flat ? 0 : z / 2 + 0.0008);
     plane.rotation.y = flat ? Math.PI / 2 : 0;
@@ -95,9 +94,7 @@ export function view(
   }
   function resize() {
     const a = innerWidth / innerHeight;
-    renderer.setPixelRatio(
-      Math.min(devicePixelRatio, innerWidth < 700 ? 1.35 : 2),
-    );
+    renderer.setPixelRatio(Math.min(devicePixelRatio, compact ? 1.35 : 2));
     renderer.setSize(innerWidth, innerHeight);
     eye.aspect = orbit.aspect = a;
     const h = Math.max(3, 4.9 / a);
@@ -155,6 +152,7 @@ export function view(
     scene,
     model,
     grid,
+    ambient,
     renderer,
     eye,
     orbit,
@@ -164,7 +162,7 @@ export function view(
     preset,
     mesh,
     fast,
-    contact: innerWidth > 700 && fast,
+    contact: !compact && fast,
     render(camera: T.Camera) {
       renderer.info.reset();
       if (this.contact) contact.render(scene, camera);

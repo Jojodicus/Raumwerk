@@ -2,6 +2,7 @@ import * as T from "three";
 import type { Part } from "../core/model";
 import { surfaceMaps, type Grain } from "./textures";
 import { grainOf } from "./geometry";
+import { compact } from "./view";
 function picture(kind: "sky" | "rug") {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 512;
@@ -86,7 +87,10 @@ export function finishes(relief: boolean) {
           grain,
           surfaceMaps(
             grain,
-            relief && innerWidth >= 700 ? 1024 : 512,
+            // Only long grain and veins need the larger size.
+            relief && !compact && (grain === "wood" || grain === "stone")
+              ? 1024
+              : 512,
             // Expensive without a GPU.
             relief ? 8 : 1,
           ),
