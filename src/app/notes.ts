@@ -1,6 +1,6 @@
 import { project as home } from "#project";
 import * as T from "three";
-import { Check, X } from "lucide";
+import { Trash2, X } from "lucide";
 import type { Layouts } from "./layouts";
 import { photo, type Anchor, type Note } from "../persistence/state";
 import { apartment } from "../rooms/assembly";
@@ -101,10 +101,7 @@ export function notebook(
   // An answer counts until the note says something else.
   const review = (n: Note) =>
     n.answer?.to === n.text ? n.answer.text : home.noteReviews?.[n.id]?.summary;
-  const done = (n: Note) =>
-    n.resolved ?? home.noteReviews?.[n.id]?.addressed ?? false;
-  const state = (n: Note) =>
-    done(n) ? "done" : review(n) ? "answered" : "open";
+  const state = (n: Note) => (review(n) ? "answered" : "open");
   // Work that goes on now. A finished one is shown for a moment.
   const job = () => {
     const { job } = link.assistant();
@@ -119,8 +116,6 @@ export function notebook(
   let draft: Note | undefined,
     dirty = false,
     touched = false,
-    // A new note, until its card closes. There is nothing to finish yet.
-    written = false,
     timer = 0;
   const card = el("card"),
     journal = el("journal"),
@@ -195,7 +190,6 @@ export function notebook(
       close();
       undock(card);
       settle();
-      written = !known(n);
     }
     draft = structuredClone(n);
     const index = records().findIndex((r) => r.id === n.id);
@@ -215,8 +209,6 @@ export function notebook(
     field("field").value = n.fieldMeters
       ? String(+(n.fieldMeters * 100).toFixed(1))
       : "";
-    el("resolve").hidden = written;
-    el("resolveText").textContent = done(n) ? "Reopen" : "Mark as done";
     photos();
     wake();
     if (fresh) text.focus({ preventScroll: true });
@@ -224,9 +216,6 @@ export function notebook(
   text.oninput = () => {
     if (!draft) return;
     draft.text = text.value;
-    // An answer to a finished note opens it again.
-    if (done(draft)) draft.resolved = false;
-    el("resolveText").textContent = "Mark as done";
     touch();
   };
   field("field").oninput = () => {
@@ -262,40 +251,25 @@ export function notebook(
       }
     }
   };
-  function resolve(n: Note) {
+  // A note is a request. Once it is settled it goes, and undo brings it back.
+  function discard(...all: Note[]) {
     commit();
-    const current = records().find((r) => r.id === n.id)!,
-      resolved = !done(current);
-    plan.note(n.id, { ...current, resolved });
-    if (resolved) toast("Note done", ["Undo", plan.undo]);
-  }
-  el("allDone").onclick = () => {
-    commit();
-    const ids = records()
-      .filter((n) => state(n) === "answered")
-      .map((n) => n.id);
+    const ids = all.map((n) => n.id);
+    for (const id of ids) deleted.add(id);
     plan.change((s) => {
-      s.notes = s.notes.map((n) =>
-        ids.includes(n.id) ? { ...n, resolved: true } : n,
-      );
+      s.notes = s.notes.filter((n) => !ids.includes(n.id));
     });
-    toast(ids.length === 1 ? "Note done" : ids.length + " notes done", [
+    toast(all.length === 1 ? "Note deleted" : all.length + " notes deleted", [
       "Undo",
       plan.undo,
     ]);
+  }
+  const answered = () => records().filter((n) => state(n) === "answered");
+  el("deleteAnswered").onclick = () => {
+    commit();
+    discard(...answered());
     // The button is gone, and the keyboard stays in the list.
     journal.focus({ preventScroll: true });
-  };
-  function discard(n: Note) {
-    deleted.add(n.id);
-    plan.note(n.id);
-    toast("Note deleted", ["Undo", plan.undo]);
-  }
-  el("resolve").onclick = () => {
-    const current = draft!,
-      finish = known(current) && worth(current);
-    close();
-    if (finish) resolve(current);
   };
   el("deleteNote").onclick = () => {
     const current = draft!;
@@ -373,17 +347,20 @@ export function notebook(
     wake();
   }
   el("working").onclick = () => list(true);
+  // Answered notes need no sending. An edited one is open again.
+  const offer = () =>
+    (el("send").hidden =
+      !link.connected() || !records().some((n) => state(n) === "open"));
   function rebuild() {
     const all = records().map((note, i) => ({
       note,
       number: i + 1,
       state: state(note),
     }));
-    const count = all.filter((n) => n.state !== "done").length;
-    roll(el("noteCount"), count);
+    roll(el("noteCount"), all.length);
     flow(journal, () => fillLists(all));
     el("emptyNotes").hidden = !!all.length;
-    el("send").hidden = !count || !link.connected();
+    offer();
     // Something is new, so it can be sent again.
     swap(el("sendText"), "Send to assistant");
     el("send").classList.remove("sent");
@@ -397,7 +374,7 @@ export function notebook(
     }
   }
   function fillLists(all: { note: Note; number: number; state: string }[]) {
-    for (const kind of ["answered", "open", "done"]) {
+    for (const kind of ["answered", "open"]) {
       const some = all.filter((n) => n.state === kind);
       el(kind + "Group").hidden = !some.length;
       el(kind + "Count").textContent = String(some.length);
@@ -442,12 +419,9 @@ export function notebook(
           );
           const row = make("li", {}, entry);
           row.dataset.id = note.id;
-          if (kind !== "done")
-            row.append(
-              iconButton(Check, "Mark note " + number + " as done", () =>
-                resolve(note),
-              ),
-            );
+          row.append(
+            iconButton(Trash2, "Delete note " + number, () => discard(note)),
+          );
           return row;
         }),
       );
@@ -457,6 +431,9 @@ export function notebook(
   // The assistant reads the shared file. A waiting one is called directly.
   el("send").onclick = async () => {
     close();
+    // New notes start the next round. The last one is over.
+    const over = answered();
+    if (over.length) discard(...over);
     const reached = await link.call(),
       copied = reached === "never" && (await copyText(request));
     const words =
@@ -484,8 +461,7 @@ export function notebook(
     rebuild,
     follow() {
       heard = performance.now();
-      el("send").hidden =
-        !link.connected() || !records().some((n) => state(n) !== "done");
+      offer();
       follow();
     },
     create(a: Anchor, b?: Anchor) {
@@ -520,11 +496,9 @@ export function notebook(
         all.push({ note: draft, number: all.length + 1, state: "open" });
       paintPins(
         all.filter(
-          ({ note, state: s }) =>
+          ({ note }) =>
             note.id === draft?.id ||
-            (show &&
-              !s.startsWith("done") &&
-              (!room || room === note.start.room)),
+            (show && (!room || room === note.start.room)),
         ),
         camera,
         draft?.id,

@@ -62,14 +62,13 @@ function overview() {
   }));
   return text({
     onScreen: s.variants[s.active].name,
-    notes: notes.filter((n) => !n.resolved),
-    done: notes.filter((n) => n.resolved).map((n) => n.number),
+    notes,
     layouts: s.variants,
   });
 }
 const noteOf = (s: State, id: string) => {
   const note = s.notes.find((n) => n.id === id) ?? s.notes[Number(id) - 1];
-  if (!note) throw Error("No note " + id);
+  if (!note) throw Error(`No note ${id}. The user may have deleted it.`);
   return note;
 };
 function layoutOf(s: State, name?: string) {
@@ -262,12 +261,12 @@ export const tools = {
     run: async (input) => {
       let open = 0;
       await change((s) => {
+        // Numbers move up when a note is deleted meanwhile.
+        if (/^\d+$/.test(input.note))
+          throw Error("Use the ID of the note, not its number.");
         const note = noteOf(s, input.note);
         note.answer = { text: input.text, to: note.text };
-        delete note.resolved;
-        open = s.notes.filter(
-          (n) => !n.resolved && n.answer?.to !== n.text,
-        ).length;
+        open = s.notes.filter((n) => n.answer?.to !== n.text).length;
       });
       home.report(
         open

@@ -49,7 +49,11 @@ test("notes and layouts travel without files", async ({ page: p, browser }) => {
   expect(await home("measure", '{"room":"studio"}')).toContain("more notes");
   expect(await home("show")).not.toContain("sent more notes");
   // Its answer and its layout appear by themselves.
-  await home("answer", "1", "Moved it 20 cm.");
+  const [{ id }] = (
+    JSON.parse(await home("show")) as { notes: { id: string }[] }
+  ).notes;
+  await expect(home("answer", "1", "Moved")).rejects.toThrow("Use the ID");
+  await home("answer", id, "Moved it 20 cm.");
   await expect(p.locator("#journal")).toContainText("Moved it 20 cm.");
   await expect(p.locator("#assistant b")).toHaveText("Finished");
   await expect(p.locator("#assistant")).toBeHidden({ timeout: 9000 });
@@ -84,7 +88,7 @@ test("notes and layouts travel without files", async ({ page: p, browser }) => {
   await expect(p.locator("#noteCount")).toHaveText("2");
   await context.close();
 });
-test("long steps can be read and answers finished at once", async ({
+test("long steps can be read and answers cleared at once", async ({
   page: p,
 }) => {
   await visit(p);
@@ -129,7 +133,7 @@ test("long steps can be read and answers finished at once", async ({
   await home("progress", step);
   // On a phone the message with the way back stays below the step.
   await p.click("#notes");
-  await p.click("#allDone");
+  await p.click("#deleteAnswered");
   await p.click("#closeJournal");
   await whole("#working");
   await expect(p.locator("#toast")).toBeVisible();
@@ -153,14 +157,19 @@ test("long steps can be read and answers finished at once", async ({
     await p.screenshot({ path: `test-results/journal-${width}.png` });
   }
   await p.setViewportSize({ width: 1100, height: 740 });
-  await p.click("#allDone");
+  await p.click("#deleteAnswered");
   await expect(p.locator("#answeredGroup")).toBeHidden();
   await expect(p.locator("#openList li")).toHaveCount(open);
-  await expect(p.locator("#toastText")).toHaveText(answered + " notes done");
+  await expect(p.locator("#toastText")).toHaveText(answered + " notes deleted");
   // One step back brings all of them back.
   await p.click("#toastAction");
   await expect(p.locator("#answeredList li")).toHaveCount(answered);
-  await p.click("#allDone");
+  // Sending the next notes ends the last round.
+  await p.click("#send");
+  await expect(p.locator("#answeredGroup")).toBeHidden();
+  await expect(p.locator("#toastText")).toHaveText(answered + " notes deleted");
+  const left = JSON.parse(await home("show")) as { notes: { text: string }[] };
+  expect(left.notes).toHaveLength(open);
   await expect(p.locator("#noteCount")).toHaveText(String(open));
   await p.locator("#openList li button").first().click();
   await p.waitForTimeout(300);

@@ -220,7 +220,9 @@ try {
   await press("#toastAction");
   await pause(700);
 
-  await notes("answer", "1", "An armchair by the plant, with a side table.");
+  const { stdout } = await notes("show"),
+    [{ id }] = (JSON.parse(stdout) as { notes: { id: string }[] }).notes;
+  await notes("answer", id, "An armchair by the plant, with a side table.");
   await caption("Furnished by your assistant");
   await press("#notes");
   await view("orbit");

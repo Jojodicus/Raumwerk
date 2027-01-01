@@ -88,3 +88,24 @@ test("a broken photo is dropped, not the project", () => {
   });
   expect(() => parse("{}")).toThrow();
 });
+test("notes that older files marked as resolved are gone", () => {
+  const s = initial(),
+    at = {
+      room: "studio",
+      object: "studio/table",
+      local: [0, 0, 0],
+      world: [0, 0, 0],
+      snapped: false,
+    };
+  const notes = [true, false, undefined].map((resolved, i) => ({
+    id: String(i),
+    start: at,
+    text: "n" + i,
+    photos: [],
+    resolved,
+  }));
+  const read = parse(JSON.stringify({ ...s, notes }));
+  expect(read.notes.map((n) => n.id)).toEqual(["1", "2"]);
+  expect(read.notes[0]).not.toHaveProperty("resolved");
+  expect(check(read)).toEqual(read);
+});

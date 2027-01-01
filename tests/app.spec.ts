@@ -482,9 +482,7 @@ test("notes keep their order, their undo step and every layout", async ({
   await p.click("#notes");
   await expect(p.locator("#openList b")).toHaveText(["one again", "two"]);
 });
-test("notes can be finished, reopened, deleted and brought back", async ({
-  page: p,
-}) => {
+test("notes can be deleted and brought back", async ({ page: p }) => {
   await show(p, "top");
   for (const text of ["First", "Second"]) {
     await p.keyboard.press("n");
@@ -500,11 +498,9 @@ test("notes can be finished, reopened, deleted and brought back", async ({
   );
   expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(30);
   await p.click("#notes");
-  await p.getByRole("button", { name: "Mark note 1 as done" }).click();
-  await expect(pins).toHaveText(["2"]);
-  await p.locator("#doneGroup summary").click();
-  await p.locator("#doneList li button").first().click();
-  await p.click("#resolve");
+  await p.getByRole("button", { name: "Delete note 1" }).click();
+  await expect(p.locator("#openList b")).toHaveText(["Second"]);
+  await p.click("#toastAction");
   await expect(p.locator("#openList li")).toHaveCount(2);
   await p.locator("#openList li button").first().click();
   await expect(p.locator("#comment")).toHaveValue("First");
@@ -875,39 +871,25 @@ test("marks above the scene stay under the pointer while pressed", async ({
   await p.keyboard.press("Escape");
   await held("#spin");
 });
-test("saving a note never finishes it", async ({ page: p }) => {
+test("a saved note stays until it is deleted", async ({ page: p }) => {
   await show(p, "top");
   await p.click("#pin");
   await click(p, ...table);
-  await expect(p.locator("#resolve")).toBeHidden();
   await p.fill("#comment", "Too large");
-  // Saved while typing. The buttons stay as they were.
   await expect(p.locator("#noteCount")).toHaveText("1");
-  await expect(p.locator("#saveNote")).toHaveText("Save");
-  await expect(p.locator("#resolve")).toBeHidden();
   await p.click("#saveNote");
   await expect(p.locator("#card")).toBeHidden();
   await p.locator("#pins button").click();
-  await expect(p.locator("#resolve")).toHaveText("Mark as done");
-  await p.fill("#comment", "Much too large");
-  await p.click("#saveNote");
-  await expect(p.locator("#noteCount")).toHaveText("1");
-  await p.locator("#pins button").click();
-  await p.click("#resolve");
-  await expect(p.locator("#noteCount")).toHaveText("");
-});
-test("undoing Done keeps the note", async ({ page: p }) => {
-  await show(p, "top");
-  await p.click("#pin");
-  await click(p, ...table);
-  await p.fill("#comment", "Too large");
-  await p.waitForTimeout(700);
   await p.fill("#comment", "Too large here");
   await p.click("#saveNote");
+  await expect(p.locator("#noteCount")).toHaveText("1");
   await p.locator("#pins button").click();
-  await p.click("#resolve");
+  await p.click("#deleteNote");
+  await expect(p.locator("#noteCount")).toHaveText("");
   await p.click("#toastAction");
   await expect(p.locator("#noteCount")).toHaveText("1");
+  await p.locator("#pins button").click();
+  await expect(p.locator("#comment")).toHaveValue("Too large here");
 });
 test("Escape and Delete end a drag cleanly", async ({ page: p }) => {
   await show(p, "top");

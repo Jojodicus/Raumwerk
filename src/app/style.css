@@ -1104,7 +1104,7 @@ ul {
   border: 2px solid white;
   box-shadow: 0 0 0 1px #1b242155;
 }
-:is(#remove, #deleteNote):hover {
+:is(#remove, #deleteNote, #deleteAnswered, #journal li .icon):hover {
   color: var(--warn);
   background: #b03a2217;
 }
@@ -1324,11 +1324,8 @@ blockquote small {
 #card .tools {
   gap: 4px;
 }
-#resolve,
-#allDone {
-  color: var(--accent);
-}
-#allDone {
+#deleteAnswered {
+  color: var(--muted);
   font-size: 13px;
 }
 #journal .head h2 {
@@ -1389,16 +1386,6 @@ blockquote small {
     translate: var(--aside);
   }
 }
-details::details-content {
-  height: 0;
-  overflow: clip;
-  transition:
-    height 0.22s var(--ease),
-    content-visibility 0.22s allow-discrete;
-}
-details[open]::details-content {
-  height: auto;
-}
 .scroll {
   flex: 1;
   overflow: auto;
@@ -1438,9 +1425,6 @@ summary {
 }
 #answeredList em {
   background: #a85a08 !important;
-}
-#doneList em {
-  background: #5f6b66 !important;
 }
 #journal li span {
   min-width: 0;
@@ -2051,8 +2035,7 @@ dialog :is(th, td) {
   *,
   *::before,
   *::after,
-  ::backdrop,
-  ::details-content {
+  ::backdrop {
     animation: none !important;
     transition: none !important;
   }

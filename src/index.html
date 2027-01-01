@@ -327,9 +327,6 @@
           <i data-lucide="trash-2"></i>
         </button>
         <span class="space"></span>
-        <button id="resolve" type="button">
-          <i data-lucide="check"></i><span id="resolveText"></span>
-        </button>
         <button id="saveNote" type="button" class="primary">Save</button>
       </div>
     </section>
@@ -350,7 +347,7 @@
         <section id="answeredGroup">
           <div class="head">
             <h2>Answered <em id="answeredCount"></em></h2>
-            <button id="allDone" type="button">Mark all as done</button>
+            <button id="deleteAnswered" type="button">Delete all</button>
           </div>
           <ul id="answeredList"></ul>
         </section>
@@ -358,10 +355,6 @@
           <h2>Open <em id="openCount"></em></h2>
           <ul id="openList"></ul>
         </section>
-        <details id="doneGroup">
-          <summary>Done <em id="doneCount"></em></summary>
-          <ul id="doneList"></ul>
-        </details>
       </div>
       <div id="assistant" class="status" hidden>
         <i class="orb"></i>

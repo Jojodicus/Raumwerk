@@ -21,7 +21,6 @@ const note = z.strictObject({
   start: point,
   end: point.optional(),
   text: z.string(),
-  resolved: z.boolean().optional(),
   photos: z.array(photo),
   modelMeters: z.number().nonnegative().optional(),
   fieldMeters: z.number().positive().optional(),
@@ -29,6 +28,23 @@ const note = z.strictObject({
   answer: z.strictObject({ text: z.string(), to: z.string() }).optional(),
 });
 export type Note = z.infer<typeof note>;
+// Older files kept finished notes. Those are settled and leave.
+const older = note.extend({ resolved: z.boolean().optional() });
+type Older = z.infer<typeof older>;
+function unfinished(value: unknown): unknown {
+  const s = value as { notes?: Older[] };
+  if (!Array.isArray(s.notes)) return value;
+  return {
+    ...s,
+    notes: s.notes
+      .filter((n) => n.resolved !== true)
+      .map((n) =>
+        Object.fromEntries(
+          Object.entries(n).filter(([key]) => key !== "resolved"),
+        ),
+      ),
+  };
+}
 export type Anchor = Note["start"];
 // "back" is the second opening direction of a two-way door.
 const action = z.union([z.boolean(), z.literal("back")]);
@@ -85,7 +101,7 @@ export type State = z.infer<typeof schema>;
 const first = z.object({
   version: z.literal(1),
   active: z.int().nonnegative(),
-  variants: z.array(z.looseObject({ notes: z.array(note).default([]) })),
+  variants: z.array(z.looseObject({ notes: z.array(older).default([]) })),
 });
 // Older files knew layouts by name only. Every device derives the same IDs.
 function identified(value: unknown): unknown {
@@ -103,8 +119,8 @@ function upgrade(value: unknown): unknown {
   const old = first.safeParse(value).data;
   if (!old) return identified(value);
   const { active, variants } = old,
-    all: Note[] = [],
-    origin = new Map<Note, string>();
+    all: Older[] = [],
+    origin = new Map<Older, string>();
   const fits = (a: unknown, b: unknown) => !a || !b || a === b;
   for (const { notes } of [variants[active], ...variants].filter((v) => !!v))
     for (const n of notes) {
@@ -140,11 +156,13 @@ export const outdated = (s: string) =>
 // One broken photo must not cost the layouts.
 export const parse = (s: string) =>
   schema.parse(
-    upgrade(
-      JSON.parse(s, (key, value: unknown) =>
-        key === "photos" && Array.isArray(value)
-          ? value.filter((v) => photo.safeParse(v).success)
-          : value,
+    unfinished(
+      upgrade(
+        JSON.parse(s, (key, value: unknown) =>
+          key === "photos" && Array.isArray(value)
+            ? value.filter((v) => photo.safeParse(v).success)
+            : value,
+        ),
       ),
     ),
   );
