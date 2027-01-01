@@ -1,6 +1,6 @@
 import { Vector3, type Camera } from "three";
 import type { Note } from "../persistence/state";
-import { cm, project } from "./overlay";
+import { cm, place, project } from "./overlay";
 import { land } from "./motion";
 import { el, make } from "./ui";
 export const length = (n: Note) =>
@@ -81,7 +81,7 @@ export function pinLayer(open: (n: Note) => void) {
       )
         top = p.y + (j % 2 ? -1 : 1) * 36 * (1 + Math.ceil(j / 2));
       used.push({ x: left, y: top });
-      pin.style.transform = `translate(${left}px, ${top}px) translate(-50%, -50%)`;
+      place(pin, left, top);
       const leader = pin.lastElementChild as HTMLElement;
       leader.style.height = Math.hypot(p.x - left, p.y - top) + "px";
       leader.style.transform = `rotate(${Math.atan2(left - p.x, p.y - top)}rad)`;

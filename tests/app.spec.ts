@@ -464,7 +464,7 @@ test("notes keep their order, their undo step and every layout", async ({
     await p.click("#pin");
     await click(p, 3.4, 2.6);
     await p.keyboard.type(text);
-    await p.click("#resolve");
+    await p.click("#saveNote");
   }
   await p.locator("#pins button").first().click();
   await p.fill("#comment", "");
@@ -653,7 +653,7 @@ test("an unreadable photo is refused and costs nothing", async ({
     buffer: Buffer.alloc(0),
   });
   await expect(p.locator("#toastText")).toHaveText("This photo cannot be read");
-  await p.click("#resolve");
+  await p.click("#saveNote");
   await p.reload();
   await ready(p);
   await expect(p.locator("#warning")).toBeHidden();
@@ -775,7 +775,7 @@ test("a photo still arrives when its note is closed early", async ({
     { name: "a.png", mimeType: "image/png", buffer },
     { name: "b.png", mimeType: "image/png", buffer },
   ]);
-  await p.click("#resolve");
+  await p.click("#saveNote");
   await p.waitForTimeout(1200);
   await p.click("#notes");
   await expect(p.locator("#journal")).toContainText("2 photos");
@@ -834,6 +834,68 @@ test("two tabs keep each other's changes", async ({ page: p, context }) => {
   await expect(other.locator("#noteCount")).toHaveText("1");
   await expect(other.locator("#layoutName")).toHaveText("Draft");
 });
+test("marks above the scene stay under the pointer while pressed", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 1900, height: 1000 });
+  await show(p, "top");
+  const held = async (selector: string) => {
+    const mark = p.locator(selector).first(),
+      box = async () => (await mark.boundingBox())!;
+    const a = await box();
+    await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await p.mouse.down();
+    await p.waitForTimeout(250);
+    const b = await box();
+    expect(
+      Math.hypot(
+        a.x + a.width / 2 - b.x - b.width / 2,
+        a.y + a.height / 2 - b.y - b.height / 2,
+      ),
+      selector,
+    ).toBeLessThan(1);
+    await p.mouse.up();
+  };
+  await held("#you");
+  await show(p, "top");
+  await p.click("#pin");
+  await click(p, 6.7, 2.8);
+  await p.fill("#comment", "Far from the corner");
+  await p.click("#saveNote");
+  for (const view of ["top", "orbit"] as const) {
+    await show(p, view);
+    await held("#pins button");
+    await expect(p.locator("#card")).toBeVisible();
+    await p.click("#closeCard");
+  }
+  await show(p, "top");
+  await click(p, ...table);
+  await expect(p.locator("#spin")).toBeVisible();
+  await held("#gaps button:visible");
+  await p.keyboard.press("Escape");
+  await held("#spin");
+});
+test("saving a note never finishes it", async ({ page: p }) => {
+  await show(p, "top");
+  await p.click("#pin");
+  await click(p, ...table);
+  await expect(p.locator("#resolve")).toBeHidden();
+  await p.fill("#comment", "Too large");
+  // Saved while typing. The buttons stay as they were.
+  await expect(p.locator("#noteCount")).toHaveText("1");
+  await expect(p.locator("#saveNote")).toHaveText("Save");
+  await expect(p.locator("#resolve")).toBeHidden();
+  await p.click("#saveNote");
+  await expect(p.locator("#card")).toBeHidden();
+  await p.locator("#pins button").click();
+  await expect(p.locator("#resolve")).toHaveText("Mark as done");
+  await p.fill("#comment", "Much too large");
+  await p.click("#saveNote");
+  await expect(p.locator("#noteCount")).toHaveText("1");
+  await p.locator("#pins button").click();
+  await p.click("#resolve");
+  await expect(p.locator("#noteCount")).toHaveText("");
+});
 test("undoing Done keeps the note", async ({ page: p }) => {
   await show(p, "top");
   await p.click("#pin");
@@ -841,6 +903,8 @@ test("undoing Done keeps the note", async ({ page: p }) => {
   await p.fill("#comment", "Too large");
   await p.waitForTimeout(700);
   await p.fill("#comment", "Too large here");
+  await p.click("#saveNote");
+  await p.locator("#pins button").click();
   await p.click("#resolve");
   await p.click("#toastAction");
   await expect(p.locator("#noteCount")).toHaveText("1");
@@ -1252,6 +1316,8 @@ test("clicking away or again only lets go", async ({ page: p }) => {
   await p.locator("canvas").first().focus();
   await p.keyboard.press("Enter");
   await expect(p.locator("#bar")).toBeVisible();
+  // The tools take their place with the next frame.
+  await p.waitForTimeout(300);
   const before = await where(p);
   await p.mouse.click(450, 610);
   await expect(p.locator("#bar")).toBeHidden();

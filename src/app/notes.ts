@@ -119,6 +119,8 @@ export function notebook(
   let draft: Note | undefined,
     dirty = false,
     touched = false,
+    // A new note, until its card closes. There is nothing to finish yet.
+    written = false,
     timer = 0;
   const card = el("card"),
     journal = el("journal"),
@@ -193,6 +195,7 @@ export function notebook(
       close();
       undock(card);
       settle();
+      written = !known(n);
     }
     draft = structuredClone(n);
     const index = records().findIndex((r) => r.id === n.id);
@@ -205,20 +208,15 @@ export function notebook(
     el("review").hidden = !review(n);
     el("reviewText").textContent = review(n) ?? "";
     text.value = n.text;
-    text.placeholder = review(n)
-      ? "Reply, or mark it as done"
-      : n.end
-        ? "What is this distance for?"
-        : "What should change here?";
+    text.placeholder = n.end
+      ? "What is this distance for?"
+      : "What should change here?";
     el("fieldRow").hidden = !n.end;
     field("field").value = n.fieldMeters
       ? String(+(n.fieldMeters * 100).toFixed(1))
       : "";
-    el("resolveText").textContent = fresh
-      ? "Save"
-      : done(n)
-        ? "Reopen"
-        : "Done";
+    el("resolve").hidden = written;
+    el("resolveText").textContent = done(n) ? "Reopen" : "Mark as done";
     photos();
     wake();
     if (fresh) text.focus({ preventScroll: true });
@@ -228,7 +226,7 @@ export function notebook(
     draft.text = text.value;
     // An answer to a finished note opens it again.
     if (done(draft)) draft.resolved = false;
-    if (known(draft)) el("resolveText").textContent = "Done";
+    el("resolveText").textContent = "Mark as done";
     touch();
   };
   field("field").oninput = () => {
@@ -271,6 +269,23 @@ export function notebook(
     plan.note(n.id, { ...current, resolved });
     if (resolved) toast("Note done", ["Undo", plan.undo]);
   }
+  el("allDone").onclick = () => {
+    commit();
+    const ids = records()
+      .filter((n) => state(n) === "answered")
+      .map((n) => n.id);
+    plan.change((s) => {
+      s.notes = s.notes.map((n) =>
+        ids.includes(n.id) ? { ...n, resolved: true } : n,
+      );
+    });
+    toast(ids.length === 1 ? "Note done" : ids.length + " notes done", [
+      "Undo",
+      plan.undo,
+    ]);
+    // The button is gone, and the keyboard stays in the list.
+    journal.focus({ preventScroll: true });
+  };
   function discard(n: Note) {
     deleted.add(n.id);
     plan.note(n.id);
@@ -291,7 +306,7 @@ export function notebook(
     close();
     if (known(current)) discard(current);
   };
-  el("closeCard").onclick = close;
+  el("closeCard").onclick = el("saveNote").onclick = close;
   card.onkeydown = (ev) => {
     if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) close();
   };

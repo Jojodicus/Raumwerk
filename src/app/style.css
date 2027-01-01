@@ -1321,9 +1321,18 @@ blockquote small {
   justify-content: space-between;
   padding: 2px 4px 8px;
 }
-#resolve {
+#card .tools {
+  gap: 4px;
+}
+#resolve,
+#allDone {
   color: var(--accent);
-  background: var(--accent-soft);
+}
+#allDone {
+  font-size: 13px;
+}
+#journal .head h2 {
+  margin-block: 4px;
 }
 #previews {
   display: flex;
@@ -1520,10 +1529,9 @@ code {
 }
 .status b {
   display: block;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .status small {
   color: var(--muted);
@@ -1535,6 +1543,7 @@ code {
   background: var(--accent-soft);
 }
 #working {
+  anchor-name: --working;
   position: fixed;
   top: 70px;
   right: var(--edge);
@@ -1904,7 +1913,7 @@ dialog :is(th, td) {
     top: 122px;
   }
   body:has(#working:not([hidden])) #toast {
-    top: 180px;
+    top: calc(anchor(--working bottom, 172px) + 8px);
   }
   #bar .tools {
     flex-wrap: wrap;

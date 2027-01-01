@@ -25,7 +25,7 @@ import { menus } from "./menus";
 import { crossfade, glide } from "./motion";
 import { notebook } from "./notes";
 import { objects } from "./objects";
-import { project as onScreen, sheet } from "./overlay";
+import { place, project as onScreen, sheet } from "./overlay";
 import { pointer } from "./pointer";
 import { floorOf, navigator, roomIdAt, roomOf, volume } from "./rooms";
 import {
@@ -1002,9 +1002,7 @@ function draw(now: number, fading = false) {
         camera,
       );
   el("you").hidden = !you;
-  if (you && ahead)
-    el("you").style.transform =
-      `translate(${you.x}px, ${you.y}px) translate(-50%, -50%)`;
+  if (you && ahead) place(el("you"), you.x, you.y);
   if (you && ahead)
     el("you").style.setProperty(
       "--turn",

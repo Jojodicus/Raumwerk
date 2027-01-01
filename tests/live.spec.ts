@@ -84,6 +84,88 @@ test("notes and layouts travel without files", async ({ page: p, browser }) => {
   await expect(p.locator("#noteCount")).toHaveText("2");
   await context.close();
 });
+test("long steps can be read and answers finished at once", async ({
+  page: p,
+}) => {
+  await visit(p);
+  const before = Number((await p.locator("#noteCount").textContent()) ?? 0);
+  for (const [i, text] of ["Lower", "Wider", "Still open"].entries()) {
+    await p.click("#pin");
+    await p.mouse.click(450 + i * 60, 420);
+    await p.keyboard.type(text);
+    await p.click("#saveNote");
+  }
+  await expect
+    .poll(async () => home("show"), { timeout: 8000 })
+    .toContain("Still open");
+  const step =
+    "Comparing three places for the reading chair beside the window and the radiator";
+  await home("progress", step);
+  const whole = async (id: string) => {
+    const words = p.locator(id + " b");
+    await expect(words).toHaveText(step);
+    await expect(words).toBeVisible();
+    expect(await words.evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(
+      true,
+    );
+    await expect(p.locator(id)).toBeInViewport({ ratio: 1 });
+  };
+  const sizes = [
+    [1100, 740],
+    [390, 844],
+    [844, 390],
+  ];
+  for (const [width, height] of sizes) {
+    await p.setViewportSize({ width, height });
+    await whole("#working");
+    await p.screenshot({ path: `test-results/working-${width}.png` });
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+  const { notes } = JSON.parse(await home("show")) as {
+    notes: { id: string; text: string; answer?: object }[];
+  };
+  for (const n of notes.filter((n) => /Lower|Wider/.test(n.text)))
+    await home("answer", n.id, "Done. " + n.text);
+  await home("progress", step);
+  // On a phone the message with the way back stays below the step.
+  await p.click("#notes");
+  await p.click("#allDone");
+  await p.click("#closeJournal");
+  await whole("#working");
+  await expect(p.locator("#toast")).toBeVisible();
+  const box = async (id: string) => (await p.locator(id).boundingBox())!;
+  await expect
+    .poll(async () => {
+      const step = await box("#working");
+      return (await box("#toast")).y - step.y - step.height;
+    })
+    .toBeGreaterThan(0);
+  await p.click("#toastAction");
+  await p.setViewportSize({ width: 1100, height: 740 });
+  await p.click("#notes");
+  const answered = notes.filter((n) => n.answer).length + 2;
+  await expect(p.locator("#answeredList li")).toHaveCount(answered);
+  const open = before + 3 - answered;
+  for (const [width, height] of sizes) {
+    await p.setViewportSize({ width, height });
+    await whole("#assistant");
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: `test-results/journal-${width}.png` });
+  }
+  await p.setViewportSize({ width: 1100, height: 740 });
+  await p.click("#allDone");
+  await expect(p.locator("#answeredGroup")).toBeHidden();
+  await expect(p.locator("#openList li")).toHaveCount(open);
+  await expect(p.locator("#toastText")).toHaveText(answered + " notes done");
+  // One step back brings all of them back.
+  await p.click("#toastAction");
+  await expect(p.locator("#answeredList li")).toHaveCount(answered);
+  await p.click("#allDone");
+  await expect(p.locator("#noteCount")).toHaveText(String(open));
+  await p.locator("#openList li button").first().click();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: "test-results/card.png" });
+});
 test("a photo travels once, later edits stay small", async ({
   page: p,
   browser,

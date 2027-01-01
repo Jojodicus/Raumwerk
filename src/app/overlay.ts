@@ -11,6 +11,13 @@ export function project(point: Vector3, camera: Camera) {
     y: ((1 - p.y) * innerHeight) / 2,
   };
 }
+// Puts a fixed element at a screen position. It also grows and shrinks there,
+// so that it never slips away from the pointer while pressed.
+export function place(node: HTMLElement, x: number, y: number, lift?: number) {
+  const top = lift === undefined ? y : y - lift;
+  node.style.transform = `translate(${x}px, ${top}px) translate(-50%, ${lift === undefined ? -50 : -100}%)`;
+  node.style.transformOrigin = `${x}px ${top}px`;
+}
 // Crisp dimension lines above the canvas.
 const lines = new Map<string, SVGLineElement>();
 export function line(id: string, camera?: Camera, a?: Vector3, b?: Vector3) {
@@ -51,7 +58,7 @@ export const undock = (node: HTMLElement) => above.delete(node);
 // row stays where it is when more opens, and it never changes sides by itself.
 export function dock(node: HTMLElement, points: { x: number; y: number }[]) {
   if (sheet()) {
-    node.style.transform = "";
+    node.style.transform = node.style.transformOrigin = "";
     node.classList.remove("up");
     return;
   }
@@ -82,4 +89,5 @@ export function dock(node: HTMLElement, points: { x: number; y: number }[]) {
     ),
     y = clamp(up ? top - h : bottom, roof, Math.max(roof, floor - h));
   node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  node.style.transformOrigin = `calc(50% + ${Math.round(x)}px) calc(${up ? 100 : 0}% + ${Math.round(y)}px)`;
 }

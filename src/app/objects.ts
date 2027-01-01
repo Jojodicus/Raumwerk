@@ -18,7 +18,7 @@ import { apartment, away, floors } from "../rooms/assembly";
 import type { Entity } from "../rendering/entities";
 import type { physics } from "../physics/world";
 import type { Layouts, Placement } from "./layouts";
-import { cm, dock, line, project, undock } from "./overlay";
+import { cm, dock, line, place, project, undock } from "./overlay";
 import { shake } from "./motion";
 import { el, field, make, productName, say, toast, wake } from "./ui";
 const finishes = {
@@ -740,7 +740,7 @@ export function objects(
         if (!spot) continue;
         const { x, y } = spot;
         taken.push({ x, y, w });
-        tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        place(tag, x, y);
         labels.push({ x, y: y - 12 }, { x, y: y + 12 });
       }
       const corners = own
@@ -798,8 +798,7 @@ export function objects(
         const at = spots[corner];
         if (at)
           labels.push({ x: at.x, y: at.y - 17 }, { x: at.x, y: at.y + 17 });
-        if (at)
-          spin.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`;
+        if (at) place(spin, at.x, at.y);
         else spin.hidden = true;
       }
       const xs = points.map((p) => p.x);

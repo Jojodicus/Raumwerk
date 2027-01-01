@@ -20,10 +20,10 @@ Furniture in **Original** never moves. Your first change starts a draft.
 
 ## Ask for changes
 
-1. Choose **Note**, click the spot and write what you want.
+1. Choose **Note**, click the spot, write what you want and **Save**.
 2. Tell your assistant: **"Review my notes."**
 
-It sees your notes and layouts as they are now, takes pictures and measures. Beside the list you read what it is doing, and whether it needs an answer from you. Answers and new layouts appear in the open app. Reply there or mark them done.
+It sees your notes and layouts as they are now, takes pictures and measures. Beside the list you read what it is doing, and whether it needs an answer from you. Answers and new layouts appear in the open app. **Mark all as done** clears the answered notes at once. If something is still wrong, add a new note or edit the old one.
 
 Say **"Wait for my notes"** once, and **Send to assistant** is enough from then on.
 

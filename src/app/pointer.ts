@@ -8,7 +8,7 @@ import type { Layouts } from "./layouts";
 import type { Gaze } from "./gaze";
 import type { Walker } from "./walk";
 import { structural, type Objects } from "./objects";
-import { cm, line, project } from "./overlay";
+import { cm, line, place, project } from "./overlay";
 import { el, wake, make } from "./ui";
 import { crowded, overhead } from "./lamps";
 export type Tool = "measure" | "pin" | undefined;
@@ -599,7 +599,7 @@ export function pointer(
         line("leg:1", camera, corner, b);
       }
       el("keep").hidden = !result;
-      box.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, calc(-100% - 12px))`;
+      place(box, at.x, at.y, 12);
     },
   };
 }
