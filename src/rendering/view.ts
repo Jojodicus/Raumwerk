@@ -97,20 +97,17 @@ export function view(
     if (b.surface === "mirror") m.add(reflection(b));
     return m;
   }
-  // Reflects from the positive side of the thinnest axis.
   function reflection(b: Part) {
-    const [x, y, z] = b.size,
-      flat = x < z;
-    const w = flat ? z : x;
-    const plane = new Reflector(mirrorFace(b), {
-      textureWidth: Math.min(1024, Math.round(w * 1000)),
-      textureHeight: Math.min(1024, Math.round(y * 1000)),
+    const { surface, width, height, offset, turn } = mirrorFace(b);
+    const plane = new Reflector(surface, {
+      textureWidth: Math.min(1024, Math.round(width * 1000)),
+      textureHeight: Math.min(1024, Math.round(height * 1000)),
       clipBias: 0.001,
       // Neutral in linear light. The default darkens and tints the image.
       color: new T.Color(0.5, 0.5, 0.5),
     });
-    plane.position.set(flat ? x / 2 + 0.0008 : 0, 0, flat ? 0 : z / 2 + 0.0008);
-    plane.rotation.y = flat ? Math.PI / 2 : 0;
+    plane.position.set(...offset);
+    plane.rotation.set(...turn);
     plane.raycast = () => {};
     plane.userData.transient = true;
     return plane;

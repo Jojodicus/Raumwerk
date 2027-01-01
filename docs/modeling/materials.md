@@ -2,14 +2,14 @@
 
 Set `surface` on a part. finishes.ts caches one MeshStandardMaterial per surface and color.
 
-| Surface                            | Use                                                       |
-| ---------------------------------- | --------------------------------------------------------- |
-| wood, stone, plaster, fabric, roof | Textured, tinted by the part color                        |
-| ceramic, metal                     | Smooth white goods and fittings                           |
-| glass                              | Clear pane                                                |
-| mirror                             | Live reflection on the positive side of the thinnest axis |
-| glow                               | Light panel. Off with its switch                          |
-| sky, rug                           | Pictures stretched over the part                          |
+| Surface                            | Use                                                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| wood, stone, plaster, fabric, roof | Textured, tinted by the part color                                                                               |
+| ceramic, metal                     | Smooth white goods and fittings                                                                                  |
+| glass                              | Clear pane                                                                                                       |
+| mirror                             | Live reflection on the positive side of the thinnest axis. Prisms reflect along Z, slabs and round parts along Y |
+| glow                               | Light panel. Off with its switch                                                                                 |
+| sky, rug                           | Pictures stretched over the part                                                                                 |
 
 textures.ts builds tileable maps with a real size in metres. geometry.ts projects them so scale stays constant. Wood grain follows the longest edge. sRGB applies only to color maps. Never put source photos into the served directory.
 

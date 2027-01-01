@@ -60,14 +60,41 @@ function wrap(
     uv.setXY(i, (uv.getX(i) * around) / su, (uv.getY(i) * along) / sv);
   return g;
 }
-// A rectangular reflector would show the room outside the cut glass.
+// The face a mirror reflects from, on the positive side of its thinnest axis.
+// Cut to the glass, since a rectangle would show the room beyond its edge.
+// Outlines and discs face along their depth. A reflector looks along local Z.
 export function mirrorFace(b: Part) {
-  const [x, y, z] = b.size;
-  if (b.shape === "prism" && b.outline && x >= z)
-    return new T.ShapeGeometry(
-      new T.Shape(b.outline.map(([u, v]) => new T.Vector2(u, v))),
-    );
-  return new T.PlaneGeometry(Math.max(x, z), y);
+  const [x, y, z] = b.size,
+    cut = b.shape === "prism" || b.shape === "slab" ? b.outline : undefined;
+  const axis = cut
+    ? b.shape === "slab"
+      ? 1
+      : 2
+    : b.round || y < Math.min(x, z)
+      ? 1
+      : x < z
+        ? 0
+        : 2;
+  const width = axis === 0 ? z : x,
+    height = axis === 1 ? z : y;
+  // Turning the face up points shape Y along negative Z.
+  const surface = cut
+    ? new T.ShapeGeometry(
+        new T.Shape(cut.map(([u, v]) => new T.Vector2(u, axis === 1 ? -v : v))),
+      )
+    : b.round
+      ? new T.CircleGeometry(0.5 / Math.max(1, b.taper ?? 1), 56).scale(
+          width,
+          height,
+          1,
+        )
+      : new T.PlaneGeometry(width, height);
+  const offset: V = [0, 0, 0],
+    turn: V = [0, 0, 0];
+  offset[axis] = b.size[axis] / 2 + 0.0008;
+  if (axis === 0) turn[1] = Math.PI / 2;
+  if (axis === 1) turn[0] = -Math.PI / 2;
+  return { surface, width, height, offset, turn };
 }
 export function geometry(b: Part, layer?: string): T.BufferGeometry {
   const [x, y, z] = b.size,
