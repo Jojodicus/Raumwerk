@@ -6,12 +6,15 @@ import { typing, wake } from "./ui";
 type Spot = { x: number; z: number; yaw: number; pitch: number };
 const facing = (yaw: number) => [-Math.sin(yaw), 0, -Math.cos(yaw)];
 const towards = (x: number, z: number) => Math.atan2(-x, -z);
-// Walking view: drag to look, click the floor to go there, or use the keys.
+// Walking view: look by dragging or with a captured mouse, click the floor to
+// go there, or use the keys.
 export function walker(
   eye: PerspectiveCamera,
   sim: Awaited<ReturnType<typeof physics>>,
   active: () => boolean,
   start: { x: number; z: number; yaw: number; pitch?: number },
+  // Shortcuts that come before a step.
+  taken: (e: KeyboardEvent) => boolean,
 ) {
   let { yaw } = start,
     pitch = start.pitch ?? 0;
@@ -19,17 +22,41 @@ export function walker(
   const keys = new Set<string>();
   let glide:
     { from: Vector2; to: Vector2; start: number; ms: number } | undefined;
-  const moves = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
+  const moves = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/,
+    lowers = /^(Control(Left|Right)|KeyC)$/;
+  // Crouching lasts while the key is held. A tap keeps it until the next one.
+  let crouched = false,
+    low = 0,
+    sinking = false,
+    lowered: { at: number; was: boolean } | undefined;
   addEventListener("keydown", (e) => {
     if (
       !active() ||
       typing(e.target) ||
-      e.ctrlKey ||
+      document.querySelector("dialog[open]") ||
       e.metaKey ||
-      e.altKey ||
-      !moves.test(e.code)
+      e.altKey
     )
       return;
+    if (e.key === "Shift") {
+      keys.add(e.code);
+      return;
+    }
+    if (lowers.test(e.code) && (e.code !== "KeyC" || !e.ctrlKey)) {
+      if (e.repeat || lowered) return;
+      lowered = { at: performance.now(), was: crouched };
+      crouched = true;
+      keys.add(e.code);
+      return;
+    }
+    if (!moves.test(e.code) || taken(e)) {
+      // Ctrl was part of a shortcut.
+      if (e.ctrlKey && lowered && e.code !== "KeyE") {
+        crouched = lowered.was;
+        lowered = undefined;
+      }
+      return;
+    }
     e.preventDefault();
     if (glide) {
       const { x, z } = position();
@@ -38,8 +65,25 @@ export function walker(
     }
     keys.add(e.code);
   });
-  addEventListener("keyup", (e) => keys.delete(e.code));
-  addEventListener("blur", () => keys.clear());
+  addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+    if (!lowers.test(e.code) || !lowered) return;
+    const tapped = performance.now() - lowered.at < 250;
+    crouched = tapped && !lowered.was;
+    lowered = undefined;
+    wake();
+  });
+  function release() {
+    keys.clear();
+    if (lowered) crouched = false;
+    lowered = undefined;
+  }
+  addEventListener("blur", release);
+  // Browsers close the tab on Ctrl+W and do not let a page prevent it. They
+  // ask first.
+  addEventListener("beforeunload", (e) => {
+    if (active() && held("ControlLeft", "ControlRight")) e.preventDefault();
+  });
   const held = (...codes: string[]) =>
     Number(codes.some((code) => keys.has(code)));
   function position() {
@@ -141,7 +185,7 @@ export function walker(
     },
     // Appears at a point. Turns to the open side unless told otherwise.
     arrive(x: number, z: number, view?: Partial<Spot>) {
-      keys.clear();
+      release();
       rolling = 0;
       glide = undefined;
       if (!stand(x, z)) return false;
@@ -166,13 +210,20 @@ export function walker(
       return true;
     },
     stop() {
-      keys.clear();
+      release();
+      crouched = false;
+      low = 0;
+      sinking = false;
       if (glide) stand(glide.to.x, glide.to.y);
       glide = undefined;
     },
     // One fixed simulation step.
     step(dt: number) {
       if (glide) return;
+      const down = sim.crouch(crouched);
+      low = MathUtils.clamp(low + (down ? dt : -dt) / 0.15, 0, 1);
+      sinking = low !== Number(down);
+      const pace = down ? 1.1 : held("ShiftLeft", "ShiftRight") ? 4 : 2.15;
       yaw += (held("ArrowLeft") - held("ArrowRight")) * dt * 1.9;
       const d = new Vector2(
         held("KeyD") - held("KeyA"),
@@ -180,17 +231,18 @@ export function walker(
       )
         .clampLength(0, 1)
         .rotateAround(new Vector2(), -yaw)
-        .multiplyScalar(2.15);
+        .multiplyScalar(pace);
       if (rolling) {
         const [x, , z] = facing(yaw),
-          pace = MathUtils.clamp(rolling / dt, -3, 3);
-        rolling = Math.abs(rolling) < 0.01 ? 0 : rolling - pace * dt;
-        d.set(d.x + x * pace, d.y + z * pace);
+          push = MathUtils.clamp(rolling / dt, -3, 3);
+        rolling = Math.abs(rolling) < 0.01 ? 0 : rolling - push * dt;
+        d.set(d.x + x * push, d.y + z * push);
       }
       sim.move(d.x, d.y);
     },
     // Places the camera for this frame.
-    paint(alpha: number, height: number) {
+    paint(alpha: number, upright: number) {
+      const height = MathUtils.lerp(upright, Math.min(0.9, upright), low);
       if (glide && performance.now() >= glide.start + glide.ms) {
         const { to } = glide;
         glide = undefined;
@@ -204,7 +256,7 @@ export function walker(
         const p = sim.cameraPosition(alpha, height);
         eye.position.set(p.x, p.y, p.z);
       }
-      if (keys.size || rolling) wake();
+      if (keys.size || rolling || sinking) wake();
       eye.rotation.set(pitch, yaw, 0, "YXZ");
       eye.updateMatrixWorld();
     },

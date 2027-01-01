@@ -5,6 +5,7 @@ import type { Anchor } from "../persistence/state";
 import { anchor } from "./notes";
 import type { Cameras } from "./camera";
 import type { Layouts } from "./layouts";
+import type { Gaze } from "./gaze";
 import type { Walker } from "./walk";
 import { structural, type Objects } from "./objects";
 import { cm, line, project } from "./overlay";
@@ -21,6 +22,7 @@ export function pointer(
   plan: Layouts,
   things: Objects,
   walk: Walker,
+  gaze: Gaze,
   act: {
     pin: (a: Anchor) => void;
     keep: (a: Anchor, b: Anchor) => void;
@@ -30,6 +32,8 @@ export function pointer(
     visit: (x: number, z: number) => void;
     toggle: (e: Entity) => void;
     hint: () => void;
+    // A note or menu is open that a click outside closes.
+    open: () => boolean;
   },
 ) {
   const ray = new T.Raycaster();
@@ -52,7 +56,10 @@ export function pointer(
     ray.setFromCamera(new T.Vector2(x, y), camera);
   }
   const pointed = { x: 0, y: 0 };
-  const aimAt = (ev: { clientX: number; clientY: number }) => {
+  // A captured mouse aims at the middle.
+  const middle = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
+  const aimAt = (at: { clientX: number; clientY: number }) => {
+    const ev = gaze.held ? middle() : at;
     pointed.x = ev.clientX;
     pointed.y = ev.clientY;
     cast((ev.clientX / innerWidth) * 2 - 1, 1 - (ev.clientY / innerHeight) * 2);
@@ -168,6 +175,7 @@ export function pointer(
     steered = false;
   let lately: Tool;
   let paces = 0,
+    closing = false,
     pressed = false,
     travelled = false,
     last = { x: 0, y: 0 };
@@ -230,7 +238,8 @@ export function pointer(
       return;
     }
     hovered = usable(e) ? e : choosable(whole) ? whole : undefined;
-    if (eye.inside && !hovered) spot = ground(found)?.clone();
+    if (eye.inside && !hovered && !gaze.on && !things.selected && !act.open())
+      spot = ground(found)?.clone();
     canvas.style.cursor =
       whole &&
       canEdit(whole.item) &&
@@ -253,8 +262,10 @@ export function pointer(
       if (ev.button !== 0) return;
       eye.land();
       (document.activeElement as HTMLElement | null)?.blur();
-      pressed = true;
+      closing = !!things.selected || act.open();
       travelled = false;
+      if (gaze.held) return;
+      pressed = true;
       down.set(ev.clientX, ev.clientY);
       last = { x: ev.clientX, y: ev.clientY };
       if (eye.view === "walk") canvas.setPointerCapture(ev.pointerId);
@@ -300,6 +311,12 @@ export function pointer(
   canvas.addEventListener("pointermove", (ev) => {
     if (!ev.isPrimary) return;
     steered = false;
+    if (gaze.held) {
+      pressed = false;
+      // The view follows the mouse.
+      if (eye.inside) walk.look(-ev.movementX, -ev.movementY);
+      return;
+    }
     if (
       pressed &&
       down.distanceTo(new T.Vector2(ev.clientX, ev.clientY)) >
@@ -364,7 +381,8 @@ export function pointer(
     aimAt(ev);
     const found = pick();
     const { hit, e, whole } = found;
-    if (tool && !hit) return miss(ev);
+    if (tool && !hit)
+      return miss(gaze.held ? new MouseEvent("click", middle()) : ev);
     if (tool === "pin") {
       if (!hit || !e) return;
       use(undefined);
@@ -392,20 +410,24 @@ export function pointer(
       return;
     }
     if (choosable(whole)) {
-      // Another click on the plan reaches what is below.
+      // Another click on the plan reaches what is below. After the last piece,
+      // and in the other views, it lets go.
       const at = things.selected ? found.under.indexOf(things.selected) : -1;
-      const next =
-        at < 0 || ev.detail > 1
-          ? undefined
-          : found.under[(at + 1) % found.under.length];
-      things.select(next ?? whole, next ? undefined : e);
+      const next = at < 0 ? undefined : found.under[at + 1];
+      const again =
+        at < 0 ? things.holds(whole, e) : at === found.under.length - 1;
+      if (again) things.select();
+      else things.select(next ?? whole, next ? undefined : e);
       act.hint();
       return;
     }
     const at = ground(found);
-    if (eye.inside && at && walk.goTo(at.x, at.z)) act.stepped();
+    // Clicking away only lets go. So does the click that captures the mouse.
+    if (eye.inside && at && !closing && !gaze.on && walk.goTo(at.x, at.z))
+      act.stepped();
     if (at) paces = before + 1;
     things.select();
+    void gaze.hold();
     act.hint();
   });
   canvas.addEventListener("dblclick", (ev) => {
@@ -459,6 +481,12 @@ export function pointer(
   return {
     use,
     cancel,
+    // What was under the pointer before it was captured or freed.
+    forget() {
+      hovered = undefined;
+      spot = undefined;
+      canvas.style.cursor = tool ? "crosshair" : "";
+    },
     // The keyboard moves the point a tool aims at.
     steer,
     press() {
@@ -510,12 +538,14 @@ export function pointer(
     },
     paint(camera: T.Camera, visible: (p: T.Vector3) => boolean) {
       // The view may have turned below the point.
-      if (tool && steered)
+      if (gaze.held) hover({ ...middle(), altKey: false });
+      else if (tool && steered)
         hover({ clientX: aimed.x, clientY: aimed.y, altKey: false });
       const aim = el("aim"),
         spot =
           (tool && live && project(live, camera)) ||
           (tool && steered ? aimed : undefined);
+      el("sight").hidden = !gaze.held || !!spot;
       aim.hidden = !spot;
       aim.classList.toggle("off", !live);
       aim.classList.toggle("pinning", tool === "pin");

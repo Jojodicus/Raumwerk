@@ -39,3 +39,28 @@ test("camera interpolates movement and follows a raised floor without respawn dr
     sim.world.free();
   }
 });
+test("a crouched body fits below an obstacle and rises only with headroom", async () => {
+  const sim = await physics({ x: 1, z: 2 });
+  try {
+    sim.add(box([8, 0.16, 4], "#aaa"))({ p: [4, -0.08, 2], yaw: 0 }, true);
+    sim.add(box([1, 0.2, 4], "#aaa"))({ p: [3, 1.3, 2], yaw: 0 }, true);
+    sim.spawn();
+    const go = (vx: number, n = 60) => {
+      for (let i = 0; i < n; i++) sim.move(vx, 0);
+    };
+    go(2);
+    expect(sim.position().x).toBeLessThan(2.4);
+    expect(sim.crouch(true)).toBe(true);
+    const { y } = sim.cameraPosition(1, 0);
+    expect(y).toBeCloseTo(0, 2);
+    go(1);
+    expect(sim.position().x).toBeGreaterThan(2.8);
+    expect(sim.crouch(false)).toBe(true);
+    go(2);
+    expect(sim.crouch(false)).toBe(false);
+    go(0, 5);
+    expect(sim.cameraPosition(1, 0).y).toBeCloseTo(0, 2);
+  } finally {
+    sim.world.free();
+  }
+});

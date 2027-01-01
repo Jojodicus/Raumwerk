@@ -114,7 +114,8 @@ export function notebook(
     job()?.state === "working" && job()?.note === n.id
       ? state(n) + " working"
       : state(n);
-  const paintPins = pinLayer(open);
+  // The open note's own pin closes it.
+  const paintPins = pinLayer((n) => (draft?.id === n.id ? close() : open(n)));
   let draft: Note | undefined,
     dirty = false,
     touched = false,

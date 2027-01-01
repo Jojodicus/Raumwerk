@@ -334,7 +334,11 @@ export function navigator(
           "transform",
           `translate(${x} ${z}) rotate(${(-y * 180) / Math.PI})`,
         );
-        this.mark(roomIdAt(x, z)!);
+        // A doorway belongs to no room. The last one stays marked.
+        const near = () =>
+          floors.reduce((a, b) => (away(b, x, z) < away(a, x, z) ? b : a)).room
+            .id;
+        this.mark(roomIdAt(x, z) ?? (shown || near()));
       } else this.mark(focused);
     },
   };

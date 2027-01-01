@@ -15,6 +15,7 @@ import { apartment, away, floors, roomAt } from "../rooms/assembly";
 import { catalog } from "./add";
 import { cameras, type View } from "./camera";
 import { save } from "./export";
+import { gaze } from "./gaze";
 import { crowded, overhead, symbols } from "./lamps";
 import { layouts } from "./layouts";
 import { live } from "./live";
@@ -87,7 +88,24 @@ const eye = cameras(v),
     store,
     () => shared.connected,
   ),
-  walk = walker(v.eye, sim, () => eye.inside, project.start);
+  walk = walker(
+    v.eye,
+    sim,
+    () => eye.inside,
+    project.start,
+    // Ctrl+D duplicates a selected piece.
+    (e) => e.ctrlKey && e.code === "KeyD" && !!things.selected,
+  );
+const mouse = gaze(
+  canvas,
+  () => eye.view === "walk",
+  () => {
+    if (!mouse.held && mouse.on) learn("free");
+    hand.forget();
+    hint();
+    wake();
+  },
+);
 let focused = "";
 const things = objects(plan, list, sim, (e) => {
   const at = new T.Box3().setFromObject(e.g).getCenter(new T.Vector3());
@@ -128,7 +146,7 @@ const notes = notebook(
   },
   store,
 );
-const hand = pointer(canvas, list, eye, plan, things, walk, {
+const hand = pointer(canvas, list, eye, plan, things, walk, mouse, {
   pin: (a) => notes.create(a),
   keep: (a, b) => notes.create(a, b),
   leave: () => {
@@ -145,6 +163,7 @@ const hand = pointer(canvas, list, eye, plan, things, walk, {
   visit: enter,
   toggle,
   hint,
+  open: () => !!notes.active || !!document.querySelector(":popover-open"),
 });
 let told = -Infinity;
 const shared = live(
@@ -236,7 +255,11 @@ function hint() {
   const words = hand.tool
     ? { pin: "Tap the spot", measure: "Tap two points" }[hand.tool]
     : eye.view === "walk"
-      ? `${tap} the floor to walk`
+      ? mouse.held
+        ? "Esc frees the pointer"
+        : mouse.on
+          ? "Click to look around"
+          : `${tap} the floor to walk`
       : touch
         ? "Tap a piece to move it"
         : eye.view === "top"
@@ -245,7 +268,11 @@ function hint() {
   el("hint").textContent = words;
   el("hint").hidden = hand.tool
     ? !touch
-    : learned.value.includes(eye.view === "walk" ? "walk" : "move");
+    : eye.view === "walk" && mouse.on
+      ? mouse.held && learned.value.includes("free")
+      : learned.value.includes(eye.view === "walk" ? "walk" : "move");
+  el("gaze").hidden = !mouse.able || eye.view !== "walk";
+  el("gaze").setAttribute("aria-pressed", String(mouse.on));
 }
 function show(next: View) {
   if (next !== "walk") overview = next;
@@ -305,7 +332,15 @@ function stand(x?: number, z?: number) {
   walk.paint(1, menu.height);
   eye.go("walk", false);
   show("walk");
+  void mouse.hold();
 }
+// Dragging or a captured mouse.
+function switchLook() {
+  things.select();
+  notes.close();
+  mouse.switch();
+}
+el("gaze").onclick = switchLook;
 // An address can ask for an exact start.
 const pinned = location.hash.startsWith("#view=");
 // A blend instead of a flight through walls.
@@ -443,6 +478,7 @@ addEventListener("keydown", (ev) => {
   if (document.querySelector("dialog[open]")) return;
   const key = ev.key.toLowerCase();
   if (ev.key === "Escape") {
+    if (mouse.held) return mouse.release();
     // An open menu closes by itself.
     if (document.querySelector(":popover-open")) return;
     if (hand.cancel() || things.cancel()) hint();
@@ -472,7 +508,9 @@ addEventListener("keydown", (ev) => {
       return;
     }
   }
-  if (ev.ctrlKey || ev.metaKey) {
+  // Ctrl also crouches, and doors open all the same.
+  const crouching = eye.inside && ev.ctrlKey && key === "e";
+  if ((ev.ctrlKey || ev.metaKey) && !crouching) {
     if (!["z", "y", "d"].includes(key)) return;
     ev.preventDefault();
     if (key === "d") return things.duplicate();
@@ -520,6 +558,7 @@ addEventListener("keydown", (ev) => {
     i: () => el("add").click(),
     f: () => eye.view !== "walk" && focus(focused),
     e: () => eye.inside && target && toggle(target),
+    v: () => eye.view === "walk" && mouse.able && switchLook(),
     delete: things.remove,
     backspace: things.remove,
     "?": () => el("helpButton").click(),
@@ -718,6 +757,15 @@ let alone = "",
 function draw(now: number, fading = false) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  // Tools, menus and notes need the pointer.
+  if (
+    mouse.held &&
+    (eye.view !== "walk" ||
+      things.selected ||
+      notes.active ||
+      document.querySelector("dialog[open], :popover-open"))
+  )
+    mouse.release();
   // Nothing happens until the next input. Doors and light have come to rest.
   if (awake(now) || fresh > 0) rested = 0;
   else if (++rested > 60 && !field("performance").checked) return;

@@ -89,9 +89,12 @@ export async function physics(start = { x: 2.95, z: 2 }) {
   }
   const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
   const halfHeight = 0.62,
+    lowHalf = 0.26,
     radius = 0.24,
     clearance = 0.01;
-  const centreHeight = halfHeight + radius + clearance;
+  const tall = halfHeight + radius + clearance;
+  // Of the body as it is now, upright or crouched.
+  let centreHeight = tall;
   const player = world.createCollider(
     R.ColliderDesc.capsule(halfHeight, radius),
     body,
@@ -134,9 +137,9 @@ export async function physics(start = { x: 2.95, z: 2 }) {
   const upright = { x: 0, y: 0, z: 0, w: 1 };
   // Slightly raised and slimmer than the body to ignore floors and light contact.
   const probe = new R.Capsule(halfHeight, radius - 0.03);
-  function free(x: number, z: number) {
+  function free(x: number, z: number, y = 0) {
     return !world.intersectionWithShape(
-      { x, y: centreHeight + 0.06, z },
+      { x, y: y + tall + 0.06, z },
       upright,
       probe,
       undefined,
@@ -194,7 +197,24 @@ export async function physics(start = { x: 2.95, z: 2 }) {
     }
   }
   let vy = 0;
+  function resize(low: boolean) {
+    const { x, y, z } = body.translation(),
+      next = (low ? lowHalf : halfHeight) + radius + clearance;
+    player.setShape(new R.Capsule(low ? lowHalf : halfHeight, radius));
+    body.setTranslation({ x, y: y + next - centreHeight, z }, true);
+    world.propagateModifiedBodyPositionsToColliders();
+    centreHeight = next;
+  }
+  // Tells whether the body is low. Without headroom it stays so.
+  function crouch(low: boolean) {
+    const was = centreHeight < tall;
+    if (low === was) return was;
+    if (!low && !free(current.x, current.z, current.y)) return true;
+    resize(low);
+    return low;
+  }
   function spawn(x = start.x, z = start.z) {
+    if (centreHeight < tall) resize(false);
     body.setTranslation({ x, y: centreHeight + clearance, z }, true);
     vy = 0;
     world.step();
@@ -227,6 +247,7 @@ export async function physics(start = { x: 2.95, z: 2 }) {
     world,
     add,
     move,
+    crouch,
     spawn,
     cameraPosition,
     hidden,

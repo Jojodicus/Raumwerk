@@ -434,6 +434,17 @@
         <i data-lucide="maximize"></i>
       </button>
     </div>
+    <div id="sight" aria-hidden="true" hidden></div>
+    <button
+      id="gaze"
+      type="button"
+      class="float"
+      title="Look around without dragging (V)"
+      aria-pressed="false"
+      hidden
+    >
+      <i data-lucide="mouse"></i>Mouse look
+    </button>
     <svg id="map" role="img" aria-label="Where you are" hidden></svg>
     <div id="pegman" aria-hidden="true" hidden>
       <i data-lucide="person-standing"></i>
@@ -498,6 +509,18 @@
           <tr>
             <th><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></th>
             <td>Walk</td>
+          </tr>
+          <tr>
+            <th><kbd>Shift</kbd></th>
+            <td>Sprint</td>
+          </tr>
+          <tr>
+            <th><kbd>Ctrl</kbd><kbd>C</kbd></th>
+            <td>Crouch, tap to stay down</td>
+          </tr>
+          <tr>
+            <th><kbd>V</kbd></th>
+            <td>Mouse look or drag</td>
           </tr>
           <tr>
             <th><kbd>E</kbd></th>

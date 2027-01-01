@@ -252,9 +252,31 @@ export function layouts(
             (swingsTowards(e.item, viewer.toArray() as V) ? "back" : true);
         else if (on === true) next = "back";
       }
-      change((s) => {
-        s.variants[s.active].actions[e.id] = next;
-      }, "action:" + e.id);
+      // Using the home is not editing it. Every step of the history takes the
+      // new position, so undo never moves a door.
+      flush();
+      const { id } = variant(),
+        known = new Set(state.variants.map((v) => v.id));
+      const set = (s: State, ids: (string | undefined)[]): State => ({
+        ...s,
+        variants: s.variants.map((v) =>
+          ids.includes(v.id)
+            ? { ...v, actions: { ...v.actions, [e.id]: next } }
+            : v,
+        ),
+      });
+      // A draft shares its doors with the layout it started from.
+      undo.forEach((s, i) => {
+        const here = s.variants.some((v) => v.id === id);
+        undo[i] = set(s, [here ? id : s.variants[s.active].id]);
+      });
+      redo.forEach((s, i) => {
+        const at = s.variants[s.active].id;
+        redo[i] = set(s, [id, known.has(at) ? undefined : at]);
+      });
+      state = set(state, [id]);
+      store.write(state);
+      refresh();
     },
     active: (e: Entity) => !!current(e),
     prompt(e: Entity, viewing = false) {

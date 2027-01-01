@@ -1136,3 +1136,159 @@ test("walking steps on rugs instead of choosing them", async ({ page: p }) => {
   await expect(you).not.toHaveAttribute("transform", before!);
   await expect(p.locator("#bar")).toBeHidden();
 });
+const where = async (p: Page) => {
+  const [x, z, turn] = (await p.locator("#map .you").getAttribute("transform"))!
+    .match(/-?[\d.]+(e-\d+)?/g)!
+    .map(Number);
+  return { x, z, turn };
+};
+const facingDoor = async (p: Page) => {
+  await p.goto("/#view=start");
+  await p.reload();
+  await ready(p);
+  await show(p, "walk");
+  await expect(p.locator("#use")).toContainText("Open door");
+};
+test("doors and lights are no undo step and stay as they are", async ({
+  page: p,
+}) => {
+  await show(p, "top");
+  await drag(p, table, [1.9, 1.5]);
+  await expect(p.locator("#undo")).toBeEnabled();
+  await p.keyboard.press("Escape");
+  await p.click("#undo");
+  await expect(p.locator("#redo")).toBeEnabled();
+  await p.click("#redo");
+  await facingDoor(p);
+  await expect(p.locator("#undo")).toBeDisabled();
+  await p.keyboard.press("e");
+  await expect(p.locator("#use")).toBeHidden();
+  await expect(p.locator("#undo")).toBeDisabled();
+  // Undoing a first change returns to Original with the door still open.
+  await show(p, "top");
+  await drag(p, [1.9, 1.5], [1.7, 2.3]);
+  await expect(p.locator("#undo")).toBeEnabled();
+  await p.click("#undo");
+  await show(p, "walk");
+  await expect(p.locator("#use")).toBeHidden();
+  await expect(p.locator("#redo")).toBeEnabled();
+});
+test("mouse look turns without a button, Esc frees it and V goes back", async ({
+  page: p,
+}) => {
+  await facingDoor(p);
+  const held = () => p.evaluate(() => !!document.pointerLockElement);
+  await p.mouse.move(550, 300);
+  await p.click("#gaze");
+  await expect.poll(held).toBe(true);
+  await expect(p.locator("#sight")).toBeVisible();
+  // The browser counts from where the button was clicked.
+  await p.mouse.move(550, 300);
+  await p.waitForTimeout(200);
+  const before = await where(p);
+  await p.mouse.move(700, 250, { steps: 3 });
+  // To the right, as in games.
+  await expect.poll(async () => (await where(p)).turn).not.toBe(before.turn);
+  const after = await where(p);
+  expect(after.turn).toBeGreaterThan(before.turn);
+  await p.screenshot({ path: "test-results/mouselook.png" });
+  await p.keyboard.press("Escape");
+  await expect.poll(held).toBe(false);
+  await expect(p.locator("#hint")).toHaveText("Click to look around");
+  await p.screenshot({ path: "test-results/mouselook-free.png" });
+  // A click on the floor takes the mouse back and does not walk.
+  await p.waitForTimeout(1500);
+  const stood = await where(p);
+  await p.mouse.click(550, 600);
+  await expect.poll(held).toBe(true);
+  await p.waitForTimeout(400);
+  expect((await where(p)).x).toBeCloseTo(stood.x, 2);
+  await p.keyboard.press("v");
+  await expect.poll(held).toBe(false);
+  await expect(p.locator("#gaze")).toHaveAttribute("aria-pressed", "false");
+});
+test("Shift sprints, Ctrl crouches and a tap stays down", async ({
+  page: p,
+}) => {
+  await facingDoor(p);
+  await p.keyboard.press("e");
+  await p.waitForTimeout(1200);
+  const run = async (...keys: string[]) => {
+    const a = await where(p);
+    for (const key of keys) await p.keyboard.down(key);
+    await p.waitForTimeout(500);
+    for (const key of keys.reverse()) await p.keyboard.up(key);
+    await p.waitForTimeout(100);
+    const b = await where(p);
+    return Math.hypot(a.x - b.x, a.z - b.z);
+  };
+  const low = await run("Control", "w"),
+    plain = await run("w"),
+    fast = await run("Shift", "s");
+  expect(low).toBeGreaterThan(0.2);
+  expect(plain).toBeGreaterThan(low * 1.4);
+  expect(fast).toBeGreaterThan(plain * 1.3);
+  await p.keyboard.press("Control");
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: "test-results/crouch.png" });
+  expect(await run("w")).toBeLessThan(plain * 0.75);
+  await p.keyboard.press("Control");
+  await p.waitForTimeout(400);
+  expect(await run("w")).toBeGreaterThan(low * 1.4);
+});
+test("clicking away or again only lets go", async ({ page: p }) => {
+  await show(p, "top");
+  await click(p, ...table);
+  await expect(p.locator("#bar")).toBeVisible();
+  // The rug lies below. After the last piece nothing is selected.
+  await p.waitForTimeout(600);
+  await click(p, ...table);
+  await expect(p.locator("#name")).not.toHaveText("Coffee table");
+  await p.waitForTimeout(600);
+  await click(p, ...table);
+  await expect(p.locator("#bar")).toBeHidden();
+  await show(p, "walk");
+  await p.waitForTimeout(300);
+  await p.locator("canvas").first().focus();
+  await p.keyboard.press("Enter");
+  await expect(p.locator("#bar")).toBeVisible();
+  const before = await where(p);
+  await p.mouse.click(450, 610);
+  await expect(p.locator("#bar")).toBeHidden();
+  await p.waitForTimeout(600);
+  expect(await where(p)).toEqual(before);
+  // The next click walks again.
+  await p.mouse.click(450, 610);
+  await expect.poll(() => where(p)).not.toEqual(before);
+});
+test("the room mark slides through a doorway", async ({ page: p }) => {
+  await facingDoor(p);
+  await p.evaluate(() => {
+    const seen = ((window as unknown as { seen: string[] }).seen =
+      []) as string[];
+    const rooms = document.getElementById("rooms")!;
+    new MutationObserver(() => {
+      if (!rooms.querySelector('[aria-pressed="true"]')) seen.push("none");
+      requestAnimationFrame(() => {
+        if (
+          rooms
+            .getAnimations({ subtree: true })
+            .some((a) => !(a instanceof CSSTransition))
+        )
+          seen.push("slides");
+      });
+    }).observe(rooms, { subtree: true, attributeFilter: ["aria-pressed"] });
+  });
+  await p.keyboard.press("e");
+  await p.keyboard.down("w");
+  await expect(p.locator('#rooms [data-room="sleep"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+    { timeout: 12000 },
+  );
+  await p.keyboard.up("w");
+  const seen = () =>
+    p.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  await expect.poll(seen).toContain("slides");
+  expect(await seen()).not.toContain("none");
+});

@@ -392,6 +392,9 @@ export function objects(
     }
     wake();
   }
+  // The same piece and the same part of it.
+  const holds = (e: Entity, clicked?: Entity) =>
+    e === selected && part === (clicked === e ? undefined : clicked);
   // Only what is in view can be changed.
   const handy = () => !!selected && canEdit(selected.item) && !bar.hidden;
   function rotate(by: number) {
@@ -607,6 +610,7 @@ export function objects(
     seen = "";
   });
   return {
+    holds,
     get selected() {
       return selected;
     },

@@ -75,6 +75,21 @@ body.keyboard > canvas:focus {
 ::view-transition-group(root) {
   animation-duration: 0.28s;
 }
+/* Their mark slides while the picture fades. */
+#rooms {
+  view-transition-name: rooms;
+}
+#views {
+  view-transition-name: views;
+}
+::view-transition-old(rooms),
+::view-transition-old(views) {
+  display: none;
+}
+::view-transition-new(rooms),
+::view-transition-new(views) {
+  animation: none;
+}
 svg {
   width: 18px;
   height: 18px;
@@ -814,6 +829,24 @@ ul {
   background: #a85a08;
 }
 
+#sight {
+  position: fixed;
+  top: calc(50% - 3px);
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+#gaze {
+  inset: auto var(--edge) calc(max(16px, env(safe-area-inset-bottom)) + 198px)
+    auto;
+}
+#gaze[aria-pressed="true"] {
+  background: var(--accent);
+}
 #aim {
   position: fixed;
   top: -5px;
@@ -1834,12 +1867,15 @@ dialog :is(th, td) {
     bottom: 124px;
     padding: 6px;
   }
+  #gaze {
+    bottom: 254px;
+  }
   #hint {
     bottom: 68px;
     max-width: calc(100vw - 16px);
     font-size: 12px;
   }
-  body:has(:is(#bar, #card):not([hidden])) :is(#hint, #map) {
+  body:has(:is(#bar, #card):not([hidden])) :is(#hint, #map, #gaze) {
     display: none;
   }
 }
@@ -1895,7 +1931,7 @@ dialog :is(th, td) {
   body:is(.reading, :has(:is(#bar, #card):not([hidden]))) footer {
     justify-content: flex-start;
   }
-  body:has(:is(#bar, #card):not([hidden])) #map {
+  body:has(:is(#bar, #card):not([hidden])) :is(#map, #gaze) {
     display: none;
   }
   #hint {
@@ -1916,6 +1952,9 @@ dialog :is(th, td) {
   #map {
     width: 130px;
     height: 110px;
+  }
+  #gaze {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 118px);
   }
   #card textarea {
     height: 44px;
@@ -1938,6 +1977,8 @@ dialog :is(th, td) {
     footer,
     #zoom,
     #map,
+    #gaze,
+    #sight,
     #bar,
     #spin,
     #you,

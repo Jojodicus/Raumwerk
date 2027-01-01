@@ -11,6 +11,8 @@ Furniture in **Original** never moves. Your first change starts a draft.
 - Hold **Alt** to stop snapping.
 - On the plan, click again to reach a piece underneath.
 - Drag the green walker to where you want to stand, or double-click a floor.
+- In Walk, drag to look around or switch to **Mouse look** with **V**. **Esc** frees the pointer, a click takes it back.
+- **Shift** sprints. Hold **Ctrl** or **C** to crouch, tap to stay down.
 - **E** opens the door or drawer in front of you.
 - Shortcuts are in the menu at the top left.
 
