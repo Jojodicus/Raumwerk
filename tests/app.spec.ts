@@ -1292,3 +1292,154 @@ test("the room mark slides through a doorway", async ({ page: p }) => {
   await expect.poll(seen).toContain("slides");
   expect(await seen()).not.toContain("none");
 });
+test("products show their price, their shop and what a room costs", async ({
+  page: p,
+}) => {
+  await show(p, "top");
+  await p.click("#costsButton");
+  const rooms = p.locator("#costRooms section");
+  await expect(rooms.locator("h2")).toHaveText([
+    "Living room€1,438.50",
+    "Bedroom€899",
+  ]);
+  await expect(p.locator("#costTotal")).toHaveText("All rooms€2,337.50");
+  await expect(rooms.first()).toContainText("pieces have no price");
+  await expect(p.locator("#costNote")).toHaveText("Prices from 31 Dec 2026");
+  await p.screenshot({ path: "test-results/costs.png" });
+  const sofa = rooms.getByRole("link", { name: "Sofa" });
+  await expect(sofa).toHaveAttribute("href", "https://example.com/sofa");
+  await expect(sofa).toHaveAttribute("target", "_blank");
+  // What has no link copies its name.
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copied = () => p.evaluate(() => navigator.clipboard.readText());
+  await rooms.getByRole("button", { name: "Coffee table" }).click();
+  await expect(p.locator("#toastText")).toHaveText("Coffee table copied");
+  await expect(rooms.first()).toContainText("Coffee table");
+  // Nothing covers the message, and an Escape still reaches the menu.
+  expect(
+    await p.locator("#toastText").evaluate((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === node;
+    }),
+  ).toBe(true);
+  expect(await copied()).toBe("Coffee table");
+  await p.keyboard.press("Escape");
+  await expect(p.locator("#costs")).toBeHidden();
+  // The selection does the same.
+  await click(p, 0.63, 1.5);
+  await expect(p.locator("#name a")).toHaveAttribute(
+    "href",
+    "https://example.com/sofa",
+  );
+  await expect(p.locator("#price")).toHaveText("€1,249");
+  await p.screenshot({ path: "test-results/product.png" });
+  await p.evaluate(() => navigator.clipboard.writeText(""));
+  await click(p, ...table);
+  await expect(p.locator("#price")).toHaveText("€189.50");
+  await p.click("#name button");
+  await expect.poll(copied).toBe("Coffee table");
+  // Copies cost the same again, removed pieces nothing.
+  await p.keyboard.press("Control+d");
+  await p.click("#costsButton");
+  await expect(rooms.first()).toContainText("2 × €189.50");
+  await p.keyboard.press("Control+z");
+  await expect(p.locator("#costTotal")).toHaveText("All rooms€2,337.50");
+  await p.keyboard.press("Escape");
+  await click(p, ...table);
+  await expect(p.locator("#price")).toHaveText("€189.50");
+  await p.keyboard.press("Delete");
+  await p.click("#costsButton");
+  await expect(p.locator("#costTotal")).toHaveText("All rooms€2,148");
+});
+test("phone: the cost list fits", async ({ browser }) => {
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+  ]) {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const p = await context.newPage();
+    await p.goto("/");
+    await ready(p);
+    for (const id of ["menu", "layout", "undo", "costsButton", "notes"])
+      await expect(p.locator("#" + id)).toBeInViewport({ ratio: 1 });
+    await p.tap("#costsButton");
+    await expect(p.locator("#costs")).toBeInViewport({ ratio: 1 });
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: `test-results/costs-${width}.png` });
+    await p.locator("#costRooms button").tap();
+    await expect(p.locator("#toast")).toBeVisible();
+    const [message, menu] = await Promise.all(
+      ["#toast", "#costs"].map(
+        async (id) => (await p.locator(id).boundingBox())!,
+      ),
+    );
+    expect(
+      message.y >= menu.y + menu.height || message.x + message.width <= menu.x,
+    ).toBe(true);
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: `test-results/copied-${width}.png` });
+    await context.close();
+  }
+});
+test("marks above the scene never stop panning or zooming", async ({
+  page: p,
+}) => {
+  await expect(p.locator("#you")).toBeHidden();
+  await p.evaluate(() => {
+    document.body.dataset.menus = "0";
+    addEventListener("contextmenu", (ev) => {
+      if (!ev.defaultPrevented) document.body.dataset.menus = "1";
+    });
+  });
+  const pan = async (selector: string) => {
+    const label = p.locator(selector).first();
+    const from = (await label.boundingBox())!,
+      x = from.x + from.width / 2,
+      y = from.y + from.height / 2;
+    await p.mouse.move(x, y);
+    await p.mouse.down({ button: "right" });
+    await p.mouse.move(x + 60, y + 30, { steps: 5 });
+    await p.mouse.up({ button: "right" });
+    await p.waitForTimeout(500);
+    const to = (await label.boundingBox())!;
+    expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeGreaterThan(25);
+  };
+  await show(p, "top");
+  await pan("#you");
+  await expect(p.locator("#pegman")).toBeHidden();
+  await expect(p.locator("#top")).toHaveAttribute("aria-pressed", "true");
+  await p.click("#fit");
+  await p.waitForTimeout(750);
+  await click(p, ...table);
+  await p.waitForTimeout(300);
+  await pan("#spin");
+  await pan("#gaps button:visible");
+  await p.keyboard.press("Escape");
+  await p.click("#fit");
+  await p.waitForTimeout(750);
+  const you = (await p.locator("#you").boundingBox())!,
+    name = () => p.locator("#names div").first().boundingBox();
+  // Zooming keeps the point under the mouse, so something else moves.
+  const far = (await name())!;
+  await p.mouse.move(you.x + 17, you.y + 17);
+  await p.mouse.wheel(0, -400);
+  await p.waitForTimeout(500);
+  const near = (await name())!;
+  expect(Math.hypot(near.x - far.x, near.y - far.y)).toBeGreaterThan(8);
+  // A pin in 3D.
+  await p.click("#fit");
+  await p.waitForTimeout(750);
+  await p.click("#pin");
+  await click(p, 3.4, 3.3);
+  await p.fill("#comment", "Here");
+  await p.click("#closeCard");
+  await show(p, "orbit");
+  await expect(p.locator("#you")).toBeHidden();
+  await pan("#pins button");
+  await expect(p.locator("#card")).toBeHidden();
+  expect(await p.evaluate(() => document.body.dataset.menus)).toBe("0");
+});

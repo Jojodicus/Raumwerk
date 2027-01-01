@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { Kind } from "../components/catalog";
 import { Lightbulb, createElement } from "lucide";
+import { euros } from "../core/costs";
 import { canEdit, type V } from "../core/model";
 import {
   edge,
@@ -19,7 +20,7 @@ import type { physics } from "../physics/world";
 import type { Layouts, Placement } from "./layouts";
 import { cm, dock, line, project, undock } from "./overlay";
 import { shake } from "./motion";
-import { el, field, make, say, toast, wake } from "./ui";
+import { el, field, make, productName, say, toast, wake } from "./ui";
 const finishes = {
   Oak: "#b78559",
   Walnut: "#704632",
@@ -217,13 +218,26 @@ export function objects(
     const movable = canEdit(e.item),
       sizable = ["Furniture", "Decoration"].includes(e.item.layer),
       saved = plan.variant.edits[e.id];
-    el("name").textContent = e.item.name;
     el("fixed").hidden = movable;
     el("fixed").title = e.item.fixedReason ?? "";
     for (const id of ["rotate", "coloursButton", "sizesButton", "remove"])
       el(id).hidden = !movable;
     el("duplicate").hidden = !copyable(e);
-    el("name").title = e.item.name;
+    // A chair of a table is a product of its own.
+    const sold = part?.item.product ? part.item : e.item,
+      { product } = sold,
+      name = product?.name ?? sold.name,
+      key = JSON.stringify([name, product?.url, !!product]);
+    if (el("name").dataset.key !== key) {
+      el("name").dataset.key = key;
+      el("name").replaceChildren(
+        product ? productName(name, product.url) : name,
+      );
+      el("name").title = name;
+    }
+    el("price").hidden = product?.price === undefined;
+    el("price").textContent =
+      product?.price === undefined ? "" : euros(product.price);
     el("dimensions").hidden = !sizable;
     const active = part?.item.action
       ? part

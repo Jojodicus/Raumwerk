@@ -8,9 +8,11 @@ Furniture in **Original** never moves. Your first change starts a draft.
 
 **Add** has basic furniture and the original pieces you removed. For anything else, choose **Something else** and describe it. Your assistant models it.
 
+**Products and costs**, the cart at the top, lists the products of each room with their prices. A name opens the shop, or copies itself without a link. The name of a selected piece does the same. Ask your assistant to add a product: "The sofa is this one, €899" with the link.
+
 - Hold **Alt** to stop snapping.
 - On the plan, click again to reach a piece underneath.
-- Drag the green walker to where you want to stand, or double-click a floor.
+- On the plan, drag the green walker to where you want to stand. On the plan or in 3D, double-click a floor to walk there.
 - In Walk, drag to look around or switch to **Mouse look** with **V**. **Esc** frees the pointer, a click takes it back.
 - **Shift** sprints. Hold **Ctrl** or **C** to crouch, tap to stay down.
 - **E** opens the door or drawer in front of you.

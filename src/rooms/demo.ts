@@ -1,5 +1,5 @@
 import * as k from "../components/kit.ts";
-import type { Room, V, Item } from "../core/model.ts";
+import type { Room, V, Item, Product } from "../core/model.ts";
 const { box, cushion, item, white, oak, ink } = k;
 const right = Math.PI / 2;
 export function shell(
@@ -158,6 +158,7 @@ const furniture = (
   name: string,
   p: V,
   parts: Item["parts"],
+  product?: Product,
 ): Item => ({
   ...item(
     id,
@@ -171,6 +172,7 @@ const furniture = (
     "Furniture",
   ),
   editable: true,
+  ...(product && { product }),
 });
 export function lounge() {
   const r = shell("studio", "Living room", 4.6, 4, 2.7, true);
@@ -202,6 +204,7 @@ export function lounge() {
           ),
         ]),
       ],
+      { url: "https://example.com/sofa", price: 1249, seen: "2026-12-31" },
     ),
     item(
       "rug",
@@ -233,6 +236,7 @@ export function lounge() {
           round: true,
         },
       ],
+      { price: 189.5 },
     ),
     k.cabinet([3.62, 0, 0.29], 1.45),
     k.drawer([3.62, 0.65, 0.29], 1.45),
@@ -279,6 +283,7 @@ export function bedroom() {
           ),
         ),
       ],
+      { url: "https://example.com/bed", price: 899 },
     ),
   );
   return r;

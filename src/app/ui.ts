@@ -27,6 +27,7 @@ import {
   Ruler,
   RulerDimensionLine,
   Send,
+  ShoppingCart,
   SquareDashed,
   Sofa,
   Trash2,
@@ -66,6 +67,7 @@ createIcons({
     Ruler,
     RulerDimensionLine,
     Send,
+    ShoppingCart,
     SquareDashed,
     Sofa,
     Trash2,
@@ -137,6 +139,9 @@ export function toast(text: string, action?: [string, () => void]) {
     };
   }
   box.hidden = false;
+  // Above an open menu, which lies in the top layer.
+  if (box.matches(":popover-open")) box.hidePopover();
+  box.showPopover();
   clearTimeout(timer);
   const close = () => (box.hidden = true);
   timer = window.setTimeout(close, 7000);
@@ -169,6 +174,31 @@ export function preference<T>(key: string, fallback: T): { value: T } {
       }
     },
   };
+}
+// The name of a product opens its shop. Without a link it copies itself.
+export function productName(name: string, url?: string) {
+  if (url)
+    return make("a", {
+      textContent: name,
+      href: url,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      title: "Open " + new URL(url).hostname,
+    });
+  const button = make("button", {
+    type: "button",
+    textContent: name,
+    title: "Copy the name",
+    className: "copy",
+    onclick: async () => {
+      toast(
+        (await copyText(name))
+          ? name + " copied"
+          : "Copying is not allowed here",
+      );
+    },
+  });
+  return button;
 }
 // Clipboards need a secure page. Phones on the home network have none.
 export async function copyText(text: string) {

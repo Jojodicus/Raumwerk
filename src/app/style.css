@@ -151,6 +151,7 @@ button[aria-expanded="true"],
 body:has(#project:popover-open) #menu,
 body:has(#layouts:popover-open) #layout,
 body:has(#visibility:popover-open) #show,
+body:has(#costs:popover-open) #costsButton,
 body:has(#catalog:popover-open) #add,
 button.on {
   background: var(--accent-soft);
@@ -225,7 +226,7 @@ body:has(#layouts:popover-open) #layout > .lucide-chevron-down {
 .primary:hover {
   background: #115a3f;
 }
-:is(button, input, textarea, summary):focus-visible,
+:is(a, button, input, textarea, summary):focus-visible,
 label:has(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -463,7 +464,8 @@ footer {
     display var(--out) allow-discrete,
     overlay var(--out) allow-discrete;
 }
-#visibility {
+#visibility,
+#costs {
   transform-origin: calc(100% - 18px) -10px;
 }
 #catalog {
@@ -502,6 +504,9 @@ footer {
 #show {
   anchor-name: --show;
 }
+#costsButton {
+  anchor-name: --costs;
+}
 #add {
   anchor-name: --add;
 }
@@ -520,6 +525,10 @@ footer {
   }
   #visibility {
     position-anchor: --show;
+    position-area: bottom span-left;
+  }
+  #costs {
+    position-anchor: --costs;
     position-area: bottom span-left;
   }
   #catalog {
@@ -559,6 +568,56 @@ footer {
 }
 #catalog {
   width: 700px;
+}
+#costs {
+  width: min(380px, calc(100vw - 16px));
+}
+#costs h2,
+#costTotal {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 12px 4px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+#costTotal {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#costs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 12px;
+}
+/* Product names read as text that can be clicked. */
+:is(#costs li, #name) :is(a, button) {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: inherit;
+}
+:is(#costs li, #name) .copy {
+  color: inherit;
+  text-decoration-style: dotted;
+}
+#costs small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+#costs em {
+  white-space: nowrap;
 }
 #kinds {
   max-height: min(420px, 60dvh);
@@ -1032,6 +1091,11 @@ ul {
   background: var(--accent-soft);
   color: var(--accent);
   margin-right: 4px;
+}
+#price {
+  padding-right: 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 #swatch {
   width: 20px;
@@ -1563,7 +1627,10 @@ body:has(:is(#bar, #card):not([hidden])) #hint {
   color: var(--ink);
 }
 #toast {
+  inset: auto;
   left: var(--edge);
+  margin: 0;
+  border: 0;
   bottom: max(16px, env(safe-area-inset-bottom));
   translate: none;
   display: flex;
@@ -1880,6 +1947,17 @@ dialog :is(th, td) {
   }
 }
 @media (max-width: 760px) {
+  /* Not on top of the list it is about. */
+  body:has(#costs:popover-open) #toast {
+    top: auto;
+    bottom: 72px;
+  }
+  #costs {
+    position-area: none;
+    inset: 66px 8px auto;
+    width: auto;
+    margin: 0;
+  }
   #catalog {
     position-area: none;
     inset: auto 8px 68px;

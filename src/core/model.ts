@@ -111,6 +111,14 @@ export type Part = {
   // Turns the whole part upright, after everything else.
   spin?: number;
 };
+// What a piece is in a shop. The price is in euros for one piece, as seen on a
+// day such as 2026-12-31.
+export type Product = {
+  name?: string;
+  url?: string;
+  price?: number;
+  seen?: string;
+};
 export type Item = Pose & {
   id: string;
   name: string;
@@ -139,6 +147,9 @@ export type Item = Pose & {
   cut?: V;
   editable?: boolean;
   fixedReason?: string;
+  product?: Product;
+  // Products of the pieces a copy is made of, such as the chairs of a table.
+  included?: { name: string; product: Product }[];
 };
 const furnishing = (i: Item) =>
   i.layer === "Furniture" || i.layer === "Decoration" || i.layer === "Lighting";
@@ -191,6 +202,9 @@ export function duplicate(room: Room, source: Item, id: string, p: V): Item {
       ...(yaw && { spin: yaw + (b.spin ?? 0) }),
     }));
   });
+  const included = attached.flatMap(({ name, product }) =>
+    product ? [{ name, product }] : [],
+  );
   return {
     id,
     name: source.name,
@@ -199,6 +213,8 @@ export function duplicate(room: Room, source: Item, id: string, p: V): Item {
     yaw: source.yaw,
     parts,
     editable: true,
+    ...(source.product && { product: source.product }),
+    ...(included.length && { included }),
   };
 }
 export type Link = {
@@ -309,6 +325,18 @@ export function validate(r: Room) {
         throw Error(
           `Invalid part in ${r.id}/${i.id}. Sizes must be positive, solid outlines convex and solid parts without turn.`,
         );
+  for (const { id, product } of r.items)
+    if (
+      product &&
+      ((product.url !== undefined && !/^https?:\/\/[^/]/.test(product.url)) ||
+        (product.price !== undefined &&
+          !(Number.isFinite(product.price) && product.price >= 0)) ||
+        (product.seen !== undefined &&
+          !/^\d{4}-\d{2}-\d{2}$/.test(product.seen)))
+    )
+      throw Error(
+        `Invalid product of ${r.id}/${id}. Links start with https://, prices are euros from 0 and days look like 2026-12-31.`,
+      );
   for (const i of r.items) {
     if (
       i.storedFor &&

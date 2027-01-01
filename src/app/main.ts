@@ -16,6 +16,7 @@ import { catalog } from "./add";
 import { cameras, type View } from "./camera";
 import { save } from "./export";
 import { gaze } from "./gaze";
+import { shopping } from "./costs";
 import { crowded, overhead, symbols } from "./lamps";
 import { layouts } from "./layouts";
 import { live } from "./live";
@@ -163,7 +164,7 @@ const hand = pointer(canvas, list, eye, plan, things, walk, mouse, {
   visit: enter,
   toggle,
   hint,
-  open: () => !!notes.active || !!document.querySelector(":popover-open"),
+  open: () => !!notes.active || !!document.querySelector(".menu:popover-open"),
 });
 let told = -Infinity;
 const shared = live(
@@ -233,6 +234,7 @@ catalog(
     if (hand.tool !== "pin") el("pin").click();
   },
 );
+shopping(plan, list);
 function toggle(e: Entity) {
   plan.toggle(
     e,
@@ -480,7 +482,7 @@ addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
     if (mouse.held) return mouse.release();
     // An open menu closes by itself.
-    if (document.querySelector(":popover-open")) return;
+    if (document.querySelector(".menu:popover-open")) return;
     if (hand.cancel() || things.cancel()) hint();
     else if (notes.active) notes.close();
     else if (hand.tool) hand.use(undefined);
@@ -763,7 +765,7 @@ function draw(now: number, fading = false) {
     (eye.view !== "walk" ||
       things.selected ||
       notes.active ||
-      document.querySelector("dialog[open], :popover-open"))
+      document.querySelector("dialog[open], .menu:popover-open"))
   )
     mouse.release();
   // Nothing happens until the next input. Doors and light have come to rest.
@@ -987,9 +989,10 @@ function draw(now: number, fading = false) {
     visible,
   );
   uncover(camera);
+  // Only the plan needs the mark. In 3D it would be in the way.
   const { x: atX, z: atZ } = walk.position(),
     you =
-      eye.view !== "walk" && !flying && !hand.tool && !notes.active
+      eye.view === "top" && !flying && !hand.tool && !notes.active
         ? onScreen(new T.Vector3(atX, 0, atZ), camera)
         : undefined,
     ahead =

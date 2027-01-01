@@ -308,6 +308,32 @@ export function pointer(
     },
     true,
   );
+  // Marks above the scene take only the main button. Moving and zooming the
+  // view goes on below them.
+  const mark = (ev: Event) =>
+    ev.target instanceof Element &&
+    ev.target.closest("#pins, #gaps, #spin, #you");
+  const through = { capture: true, passive: false };
+  addEventListener(
+    "pointerdown",
+    (ev) => {
+      if (ev.button === 0 || !mark(ev)) return;
+      ev.stopImmediatePropagation();
+      canvas.dispatchEvent(new PointerEvent(ev.type, ev));
+    },
+    through,
+  );
+  addEventListener(
+    "wheel",
+    (ev) => {
+      if (!mark(ev)) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      canvas.dispatchEvent(new WheelEvent(ev.type, ev));
+    },
+    through,
+  );
+  addEventListener("contextmenu", (ev) => mark(ev) && ev.preventDefault());
   canvas.addEventListener("pointermove", (ev) => {
     if (!ev.isPrimary) return;
     steered = false;

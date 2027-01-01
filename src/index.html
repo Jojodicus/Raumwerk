@@ -66,6 +66,16 @@
         >
           <i data-lucide="eye"></i>
         </button>
+        <button
+          id="costsButton"
+          type="button"
+          class="icon"
+          popovertarget="costs"
+          title="Products and costs"
+          hidden
+        >
+          <i data-lucide="shopping-cart"></i>
+        </button>
         <button id="notes" type="button" aria-expanded="false">
           <i data-lucide="map-pin"></i><span>Notes</span
           ><em id="noteCount"></em>
@@ -173,10 +183,17 @@
       </div>
     </div>
 
+    <div id="costs" class="menu" popover>
+      <div id="costRooms"></div>
+      <p id="costTotal" hidden></p>
+      <p id="costNote"></p>
+    </div>
+
     <div id="bar" class="float" role="toolbar" aria-label="Selection" hidden>
       <div class="tools">
         <b id="name"></b>
         <span id="fixed"><i data-lucide="lock"></i>Built in</span>
+        <span id="price" hidden></span>
         <button id="action" type="button"></button>
         <button id="rotate" type="button" class="icon" title="Rotate 90° (R)">
           <i data-lucide="rotate-cw-square"></i>
@@ -453,7 +470,7 @@
       <span id="warningText"></span
       ><button id="warningAction" type="button"></button>
     </div>
-    <div id="toast" role="status" hidden>
+    <div id="toast" role="status" popover="manual" hidden>
       <span id="toastText"></span
       ><button id="toastAction" type="button"></button>
     </div>
