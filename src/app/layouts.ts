@@ -122,9 +122,7 @@ export function layouts(
       delete merged.scale;
     return merged;
   }
-  const current = (e: Entity) =>
-    variant().actions[e.id] ??
-    (e.item.initiallyExtended || e.item.action === "switch");
+  const current = (e: Entity) => variant().actions[e.actionId] ?? e.initiallyOn;
   return {
     get state() {
       return state;
@@ -261,7 +259,7 @@ export function layouts(
         ...s,
         variants: s.variants.map((v) =>
           ids.includes(v.id)
-            ? { ...v, actions: { ...v.actions, [e.id]: next } }
+            ? { ...v, actions: { ...v.actions, [e.actionId]: next } }
             : v,
         ),
       });

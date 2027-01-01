@@ -181,3 +181,13 @@ test("wood floor UVs meet across a box and triangular infill", () => {
     g.dispose();
   }
 });
+test("a turned threshold continues the same board coordinates", () => {
+  const g = geometry({ ...box([1, 0.16, 0.25], "#fff"), surface: "wood" });
+  projectBoards(g, [3, 0, 2], Math.PI / 2);
+  const { position, uv } = g.attributes;
+  for (let i = 0; i < position.count; i++) {
+    expect(uv.getX(i)).toBeCloseTo(3 + position.getZ(i));
+    expect(uv.getY(i)).toBeCloseTo(2 - position.getX(i));
+  }
+  g.dispose();
+});

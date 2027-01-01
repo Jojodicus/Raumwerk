@@ -42,3 +42,7 @@ Raumwerk*.json
 *.HEIC
 !docs/tour.avif
 !docs/planner.png
+
+# CC0 material scans from Poly Haven, see docs/modeling/materials.md
+!src/rendering/maps/wooden_floor_01.jpg
+!src/rendering/maps/oak_veneer_01.jpg

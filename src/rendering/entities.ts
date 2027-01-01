@@ -1,7 +1,7 @@
 import { furniture, type Kind } from "../components/catalog";
 import { finishes } from "./finishes";
 import { projectBoards } from "./geometry";
-import { parquet } from "./parquet";
+import { oakMap, parquet } from "./parquet";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { apartment } from "../rooms/assembly";
@@ -76,12 +76,23 @@ function batches(
       return { mesh, source: sources[0] };
     });
 }
-export function entities(
+export async function entities(
   v: ReturnType<typeof view>,
   sim: Awaited<ReturnType<typeof physics>>,
 ) {
-  const finish = finishes(v.fast);
-  let boards: ReturnType<typeof parquet> | undefined;
+  const items = apartment.flatMap(({ room }) => room.items);
+  const floor = (i: Item) =>
+    i.id === "floor" || /(^|-)threshold(-|$)/.test(i.id);
+  const [planks, veneer] = await Promise.all([
+    items.some((i) => floor(i) && i.parts.some((p) => p.surface === "wood"))
+      ? oakMap("boards")
+      : undefined,
+    items.some((i) => i.parts.some((p) => p.surface === "veneer"))
+      ? oakMap("veneer")
+      : undefined,
+  ]);
+  const finish = finishes(v.fast, veneer);
+  const boards = planks && parquet(planks);
   function create(
     { room, pose }: (typeof apartment)[number],
     item: Item,
@@ -96,14 +107,25 @@ export function entities(
     v.model.add(g);
     const link = item.extension;
     const parent = link?.table ?? item.parent;
+    const table =
+      item.storedFor && room.items.find((t) => t.id === item.storedFor);
     const control = parent ? room.items.find((t) => t.id === parent)! : item;
     const controlId = prefix + control.id;
+    // Sliding tops share their table's action. Drawers still open independently.
+    const actionId = link ? controlId : id;
+    const initiallyOn =
+      !!(link ? control : item).initiallyExtended || item.action === "switch";
+    const flooring = boards && floor(item);
     const parts = item.parts.map((b) => {
       const mesh = v.mesh(b, item.layer);
       mesh.material = finish(b, b.color);
-      if (item.id === "floor" && b.surface === "wood") {
-        projectBoards(mesh.geometry, b.offset);
-        mesh.material = boards ??= parquet(1, 1);
+      if (flooring && b.surface === "wood") {
+        projectBoards(
+          mesh.geometry,
+          transform(pose, transform(item, b.offset)),
+          pose.yaw + item.yaw,
+        );
+        mesh.material = boards!;
       }
       mesh.name = id;
       g.add(mesh);
@@ -158,6 +180,9 @@ export function entities(
       const variant = s.variants[s.active],
         i = effective(item, id, s);
       const removed = !!(
+        (table &&
+          !variant.removed?.includes(prefix + table.id) &&
+          (variant.actions[prefix + table.id] ?? table.initiallyExtended)) ||
         (canEdit(item) && variant.removed?.includes(id)) ||
         (parent && variant.removed?.includes(controlId))
       );
@@ -170,9 +195,7 @@ export function entities(
             ? variant.edits[id]?.scale
             : undefined;
       g.scale.set(...(scale ?? ([1, 1, 1] as const)));
-      const on =
-        variant.actions[item.parent ? id : controlId] ??
-        (control.initiallyExtended || control.action === "switch");
+      const on = variant.actions[actionId] ?? initiallyOn;
       progress = T.MathUtils.clamp(
         on === "back" ? -1 : Number(on),
         progress - dt * 1.35,
@@ -201,7 +224,7 @@ export function entities(
       lights.rotation.copy(g.rotation);
       lit = powered(room.links, item.id, variant.actions, prefix);
       for (const { mesh, b, sync } of parts) {
-        if (item.id !== "floor" || b.surface !== "wood")
+        if (!flooring || b.surface !== "wood")
           mesh.material = finish(
             b.surface === "glow" && !lit ? { ...b, surface: "ceramic" } : b,
             variant.edits[
@@ -244,6 +267,8 @@ export function entities(
       parts,
       bounds,
       owner: parent && prefix + parent,
+      actionId,
+      initiallyOn,
       sync,
       paint,
       mirrors: parts.flatMap(({ mesh, b }) =>
@@ -299,4 +324,4 @@ export function entities(
   }
   return { list, ensure };
 }
-export type Entity = ReturnType<typeof entities>["list"][number];
+export type Entity = Awaited<ReturnType<typeof entities>>["list"][number];

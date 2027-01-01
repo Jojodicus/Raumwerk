@@ -3,13 +3,15 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import type { Part, V } from "../core/model.ts";
 import { scale, type Grain } from "./textures.ts";
 export const grainOf = (b: Part): Grain | undefined =>
-  b.surface === "stone" ||
-  b.surface === "wood" ||
-  b.surface === "plaster" ||
-  b.surface === "fabric" ||
-  b.surface === "roof"
-    ? b.surface
-    : undefined;
+  b.surface === "veneer"
+    ? "wood"
+    : b.surface === "stone" ||
+        b.surface === "wood" ||
+        b.surface === "plaster" ||
+        b.surface === "fabric" ||
+        b.surface === "roof"
+      ? b.surface
+      : undefined;
 // Box projection in metres. Wood grain follows the longest edge.
 function project(source: T.BufferGeometry, b: Part, grain: Grain) {
   const g = source.index ? source.toNonIndexed() : source;
@@ -118,10 +120,23 @@ export function geometry(b: Part, layer?: string): T.BufferGeometry {
     const g = new T.CylinderGeometry(top, bottom, 1, 56).scale(x, y, z);
     return grain ? wrap(g, Math.PI * x, y, grain) : g;
   }
-  const radius =
-    b.shape === "pillow"
-      ? 0.11
-      : (b.radius ?? (layer === "Furniture" ? 0.004 : 0));
+  if (b.shape === "pillow") {
+    // Inflate a subdivided cover with a softer crown and tucked corners.
+    const g = new T.BoxGeometry(2, 2, 2, 26, 24, 12),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i),
+        v = p.getY(i),
+        w = p.getZ(i);
+      const k = 0.5 / (u ** 6 + v ** 6 + w ** 4) ** (1 / 6);
+      const pinch =
+        1 - 0.12 * (u * v) ** 2 - 0.03 * Math.cos(u * 19 + v) * v ** 6;
+      p.setXYZ(i, x * u * k, y * v * k, z * w * k * pinch);
+    }
+    g.computeVertexNormals();
+    return grain ? project(g, b, grain) : g;
+  }
+  const radius = b.radius ?? (layer === "Furniture" ? 0.004 : 0);
   const r = Math.min(radius, least * 0.49);
   const g =
     r > 0.0005
@@ -131,8 +146,14 @@ export function geometry(b: Part, layer?: string): T.BufferGeometry {
 }
 
 // Keep polygonal outlines and continue the boards across adjoining floor parts.
-export function projectBoards(g: T.BufferGeometry, offset: V) {
+export function projectBoards(g: T.BufferGeometry, offset: V, yaw = 0) {
   const { position, uv } = g.attributes;
-  for (let i = 0; i < position.count; i++)
-    uv.setXY(i, position.getX(i) + offset[0], position.getZ(i) + offset[2]);
+  // Use the assembled home as the origin so even a turned threshold meets both rooms.
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      z = position.getZ(i);
+    uv.setXY(i, x * c + z * s + offset[0], z * c - x * s + offset[2]);
+  }
 }

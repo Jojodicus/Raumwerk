@@ -46,7 +46,7 @@ const spread = floors.flatMap((f) => f.outlines.flat()),
     Math.max(...spread.map((p) => p[k])) - Math.min(...spread.map((p) => p[k]));
 const v = view(canvas, project.focus, [side(0) / 2, side(1) / 2]),
   sim = await physics(project.start),
-  { list, ensure } = entities(v, sim),
+  { list, ensure } = await entities(v, sim),
   store = await storage(
     project.storage,
     (problem, unreadable) =>

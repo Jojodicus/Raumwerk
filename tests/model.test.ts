@@ -130,6 +130,11 @@ test("an extending leaf slides clear before lifting and follows the saved target
       lift: 0.05,
     },
   };
+  const half = {
+    ...leaf,
+    extension: { ...leaf.extension, lift: 0, beforeLift: true },
+  };
+  expect(motion(half, 0.8).p).toEqual(motion(half, 1).p);
   expect(motion(leaf, 0.4).p).toEqual([0.75, 0, 0]);
   expect(motion(leaf, 0.8).p).toEqual([0.5, 0, 0]);
   const state = initial();

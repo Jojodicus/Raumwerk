@@ -85,6 +85,7 @@ export type Part = {
   round?: boolean;
   tilt?: number;
   surface?:
+    | "veneer"
     | "wood"
     | "stone"
     | "plaster"
@@ -117,8 +118,16 @@ export type Item = Pose & {
   parts: Part[];
   action?: "door" | "drawer" | "switch" | "extend";
   // Room-local controller for parts and seats of an extending table.
-  extension?: { table: string; shift?: V; guest?: boolean; lift?: number };
+  extension?: {
+    table: string;
+    shift?: V;
+    guest?: boolean;
+    lift?: number;
+    beforeLift?: boolean;
+  };
   initiallyExtended?: boolean;
+  // A spare chair can have its own placement away from a closed table.
+  storedFor?: string;
   // Rigid connection to another furnishing in this room.
   parent?: string;
   limit?: number;
@@ -242,7 +251,10 @@ function convex(o: [number, number][]) {
 export function motion(item: Item, t: number): Pose {
   if (item.extension) {
     const { shift = [0, 0, 0], lift = 0 } = item.extension;
-    const slide = Math.min(1, Math.max(0, t) * (lift ? 1.25 : 1));
+    const slide = Math.min(
+      1,
+      Math.max(0, t) * (lift || item.extension.beforeLift ? 1.25 : 1),
+    );
     const p = transform(item, [
       shift[0] * slide,
       shift[1] * slide + lift * Math.max(0, Math.min(1, 5 * t - 4)),
@@ -298,6 +310,13 @@ export function validate(r: Room) {
           `Invalid part in ${r.id}/${i.id}. Sizes must be positive, solid outlines convex and solid parts without turn.`,
         );
   for (const i of r.items) {
+    if (
+      i.storedFor &&
+      !r.items.some(
+        (t) => t.id === i.storedFor && t.action === "extend" && !t.extension,
+      )
+    )
+      throw Error("Missing table for " + i.id);
     const owner = i.parent ?? i.extension?.table;
     if (i.action === "drawer" && !i.parent)
       throw Error("Drawer needs a case: " + i.id);

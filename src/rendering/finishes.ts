@@ -71,7 +71,7 @@ const textured: Record<Grain, [roughness: number, bump: number]> = {
   roof: [0.85, 4],
 };
 // Software renderers skip relief, which costs the most per pixel.
-export function finishes(relief: boolean) {
+export function finishes(relief: boolean, veneer?: T.Texture) {
   const maps = new Map<Grain, ReturnType<typeof surfaceMaps>>();
   const pictures = new Map<string, T.CanvasTexture>();
   const cache = new Map<string, T.MeshStandardMaterial>();
@@ -80,6 +80,13 @@ export function finishes(relief: boolean) {
     return pictures.get(kind)!;
   };
   function create(b: Part, color: string): T.MeshStandardMaterialParameters {
+    if (b.surface === "veneer" && veneer)
+      return {
+        color,
+        map: veneer,
+        roughness: 0.52,
+        ...(relief && { bumpMap: veneer, bumpScale: 0.08 }),
+      };
     const grain = grainOf(b);
     if (grain) {
       if (!maps.has(grain))
