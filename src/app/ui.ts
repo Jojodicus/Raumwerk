@@ -36,6 +36,7 @@ import {
   X,
   type IconNode,
 } from "lucide";
+import { swap } from "./motion";
 createIcons({
   icons: {
     Box,
@@ -122,7 +123,8 @@ export function warn(text?: string, act?: [string, () => void]) {
 export function toast(text: string, action?: [string, () => void]) {
   const box = el("toast"),
     button = el("toastAction");
-  el("toastText").textContent = text;
+  if (box.hidden) el("toastText").textContent = text;
+  else swap(el("toastText"), text);
   button.hidden = !action;
   if (action) {
     button.textContent = action[0];
@@ -166,15 +168,6 @@ export function preference<T>(key: string, fallback: T): { value: T } {
     },
   };
 }
-// Blends two pictures of the page. The change draws the new one itself.
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
-export function crossfade(change: () => void, on = true) {
-  if (!on || calm.matches || !("startViewTransition" in document))
-    return change();
-  const fading = document.startViewTransition(change);
-  // A newer change replaces a running one.
-  for (const p of [fading.ready, fading.finished]) p.catch(() => undefined);
-}
 // Clipboards need a secure page. Phones on the home network have none.
 export async function copyText(text: string) {
   try {
@@ -189,9 +182,3 @@ export async function copyText(text: string) {
     return done;
   }
 }
-// Refuses a value where it was entered.
-export const shake = (node: HTMLElement) =>
-  node.animate(
-    { translate: ["0", "-5px", "5px", "-3px", "0"], color: ["#b03a22", ""] },
-    300,
-  );

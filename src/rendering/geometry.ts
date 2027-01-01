@@ -125,7 +125,7 @@ export function geometry(b: Part, layer?: string): T.BufferGeometry {
   const r = Math.min(radius, least * 0.49);
   const g =
     r > 0.0005
-      ? new RoundedBoxGeometry(x, y, z, r > 0.02 ? 6 : 2, r)
+      ? new RoundedBoxGeometry(x, y, z, r > 0.02 ? 6 : 1, r)
       : new T.BoxGeometry(x, y, z);
   return grain ? project(g, b, grain) : g;
 }

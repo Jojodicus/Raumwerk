@@ -223,6 +223,9 @@ export function bounce(
       });
       known = now;
     },
+    get settled() {
+      return !queue.length;
+    },
     // Captures part of a room and returns whether more remains. Each pass
     // starts from the stored light, so repeated passes settle on the result.
     settle() {

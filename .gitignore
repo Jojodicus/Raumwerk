@@ -25,6 +25,7 @@ playwright-report/
 screenshots/
 .claude/*
 !.claude/skills/
+!.claude/settings.json
 .codex/
 *.local
 *.tmp

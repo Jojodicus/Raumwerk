@@ -6,6 +6,7 @@ import { storage } from "../persistence/storage";
 import { physics, step } from "../physics/world";
 import { bounce } from "../rendering/bounce";
 import { entities, type Entity } from "../rendering/entities";
+import { gliding } from "../rendering/glide";
 import { lights } from "../rendering/lights";
 import { outline } from "../rendering/outline";
 import { ink } from "../rendering/plan";
@@ -17,7 +18,9 @@ import { save } from "./export";
 import { crowded, overhead, symbols } from "./lamps";
 import { layouts } from "./layouts";
 import { live } from "./live";
+import { look, present } from "./look";
 import { menus } from "./menus";
+import { crossfade, glide } from "./motion";
 import { notebook } from "./notes";
 import { objects } from "./objects";
 import { project as onScreen, sheet } from "./overlay";
@@ -33,7 +36,6 @@ import {
   typing,
   wake,
   warn,
-  crossfade,
 } from "./ui";
 import { walker } from "./walk";
 document.title = "Raumwerk · " + project.title;
@@ -55,7 +57,7 @@ const v = view(canvas, project.focus, [side(0) / 2, side(1) / 2]),
           store.release();
         },
       ]),
-    (theirs) => shared.hear(theirs),
+    (theirs, from) => shared.hear(theirs, from),
   ),
   plan = layouts(store, ensure),
   nearby = lights(v.renderer, list, v.sun);
@@ -65,6 +67,9 @@ const light = v.contact
   : undefined;
 if (light) nearby.add(light.grids);
 v.renderer.localClippingEnabled = true;
+const travel = gliding(nearby.stir),
+  calm = matchMedia("(prefers-reduced-motion: reduce)");
+for (const id of ["views", "rooms", "shows"]) glide(el(id));
 // Everything stands where it was saved before anyone looks or walks.
 for (const e of list) e.sync(plan.state, 1);
 sim.world.step();
@@ -80,6 +85,7 @@ const eye = cameras(v),
       eye.visit(at);
     },
     store,
+    () => shared.connected,
   ),
   walk = walker(v.eye, sim, () => eye.inside, project.start);
 let focused = "";
@@ -115,7 +121,11 @@ const notes = notebook(
     things.select();
     hint();
   },
-  { connected: () => shared.connected, call: () => shared.call() },
+  {
+    connected: () => shared.connected,
+    assistant: () => shared.assistant,
+    call: () => shared.call(),
+  },
   store,
 );
 const hand = pointer(canvas, list, eye, plan, things, walk, {
@@ -159,7 +169,7 @@ const shared = live(
         ["Show", notes.showList],
       );
   },
-  notes.rebuild,
+  () => notes.follow(),
 );
 const rooms = navigator(v.scene, list, choose, (x, z) => {
   const id = roomIdAt(x, z);
@@ -544,6 +554,7 @@ function quality() {
 }
 const shadowed = v.renderer.shadowMap.enabled,
   shaded = v.contact;
+el("softRow").hidden = !shadowed && !shaded;
 field("quality").onchange = quality;
 if (!soft.value) quality();
 if (light) {
@@ -634,7 +645,7 @@ wake(1500);
 // The scene is redrawn only after input or when something in it changes.
 let fresh = 2,
   arranged = 0,
-  drawn = "",
+  drawn: number[] = [],
   placed = "";
 const alert = () => {
   fresh = 2;
@@ -820,13 +831,15 @@ function draw(now: number, fading = false) {
   ring.visible = inside && !!spot;
   if (spot) ring.position.set(spot.x, spot.y + 0.012, spot.z);
   camera.updateMatrixWorld();
+  // Damping goes on long after anyone could see it.
   const sight = [
-    ...camera.matrixWorld.elements,
-    ...camera.projectionMatrix.elements,
-  ]
-    .map((n) => n.toFixed(5))
-    .join();
-  if (sight !== drawn || plan.shown !== seen) alert();
+      ...camera.matrixWorld.elements,
+      ...camera.projectionMatrix.elements,
+    ],
+    looked =
+      sight.length !== drawn.length ||
+      sight.some((n, i) => Math.abs(n - drawn[i]) > 1e-4);
+  if (looked || plan.shown !== seen) alert();
   const poses = list
     .map(({ g }) => [...g.position, g.rotation.y, ...g.scale].join())
     .join();
@@ -842,7 +855,7 @@ function draw(now: number, fading = false) {
   )
     rooms.arrange((arranged = eye.scale));
   placed = poses;
-  drawn = sight;
+  if (looked) drawn = sight;
   seen = plan.shown;
   const statistics = field("performance").checked;
   if (!statistics && fresh <= 0 && !awake(now)) {
@@ -867,20 +880,24 @@ function draw(now: number, fading = false) {
       new T.BufferAttribute(sim.world.debugRender().vertices, 3),
     );
   }
-  v.render(camera);
   const { selected, clash } = things,
     marked = menu.marked(),
     flagged = menu.flagged();
-  contour(
-    camera,
-    flagged.length
-      ? flagged
-      : selected && !marked.length
-        ? [...things.family(selected), ...(clash ? things.family(clash) : [])]
-        : marked,
-    hand.hovered && !things.dragging ? things.family(hand.hovered) : [],
-    things.bad || flagged.length ? "#d9482b" : "#16a673",
-  );
+  const still = !v.fast || calm.matches || things.dragging || fading;
+  travel.during(list, now, still, () => {
+    v.render(camera);
+    contour(
+      camera,
+      flagged.length
+        ? flagged
+        : selected && !marked.length
+          ? [...things.family(selected), ...(clash ? things.family(clash) : [])]
+          : marked,
+      hand.hovered && !things.dragging ? things.family(hand.hovered) : [],
+      things.bad || flagged.length ? "#d9482b" : "#16a673",
+    );
+  });
+  if (travel.running) wake();
   const flying = eye.flying;
   const visible = (p: T.Vector3) => {
     if (!inside) return true;
@@ -1010,3 +1027,32 @@ function uncover(camera: T.Camera) {
   if (by > 4) eye.push(middle, side ? -by : 0, side ? 0 : -by);
 }
 requestAnimationFrame(frame);
+if (look)
+  void present(
+    look,
+    plan,
+    (next, room, piece) => {
+      const e = piece ? list.find((o) => o.id === piece) : undefined;
+      if (piece && (!e || !e.g.visible)) return "No piece " + piece;
+      if (room && !floorOf(room))
+        return `No room ${room}. Rooms: ${floors.map((f) => f.room.id).join(", ")}`;
+      room ??= e && roomOf(e, list);
+      focused = room ?? "";
+      eye.frame(volume(room), false);
+      if (next === "walk") {
+        const spot = walk.viewpoint(
+          room ?? floors[0].room.id,
+          e && new T.Box3().setFromObject(e.g).getCenter(new T.Vector3()),
+        );
+        if (!spot) return "No space to stand there";
+        walk.arrive(spot.x, spot.z, spot);
+        walk.paint(1, 1.65);
+      }
+      eye.go(next, false);
+      show(next);
+      if (e) things.select(e);
+      wake(500);
+      return undefined;
+    },
+    () => !light || light.settled,
+  );

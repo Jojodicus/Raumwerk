@@ -9,6 +9,7 @@ import { apartment } from "../rooms/assembly";
 import type { Entity } from "../rendering/entities";
 import { glb, save } from "./export";
 import type { Layouts } from "./layouts";
+import { flow, swap } from "./motion";
 import {
   copyText,
   el,
@@ -30,6 +31,8 @@ export function menus(
     adopt: (s: State) => State;
     photo: (name: string) => Promise<string | undefined>;
   },
+  // Layouts lie in a file on this computer, too.
+  shared: () => boolean,
 ) {
   // Layouts: pointing at a row shows it, a click keeps it.
   const rows = el("layoutList");
@@ -92,67 +95,67 @@ export function menus(
   }
   function rebuild() {
     const { variants, active } = plan.state;
-    el("layoutName").textContent = variants[active].name;
+    swap(el("layoutName"), variants[active].name);
     if (waiting) return;
-    rows.replaceChildren(
-      ...variants.map((v, index) => {
-        const count = changes(index).size;
-        const choose = make(
-          "button",
-          {
-            type: "button",
-            className: "choice",
-            onclick: () => {
-              popover("layouts").hidePopover();
-              if (index !== active) plan.open(index);
-            },
+    const next = variants.map((v, index) => {
+      const count = changes(index).size;
+      const choose = make(
+        "button",
+        {
+          type: "button",
+          className: "choice",
+          onclick: () => {
+            popover("layouts").hidePopover();
+            if (index !== active) plan.open(index);
           },
-          createElement(Check),
-          make("span", {}, make("b", { textContent: v.name })),
-          make("em", {
-            textContent: count || "",
-            title: count + " changed",
+        },
+        createElement(Check),
+        make("span", {}, make("b", { textContent: v.name })),
+        make("em", {
+          textContent: count || "",
+          title: count + " changed",
+        }),
+      );
+      choose.setAttribute("aria-pressed", String(index === active));
+      choose.onfocus = choose.onpointerenter = () => {
+        pointed = index;
+        plan.look(index);
+        wake();
+      };
+      choose.onblur = choose.onpointerleave = () => {
+        pointed = undefined;
+        plan.look();
+        wake();
+      };
+      const row = make("li", {}, choose);
+      row.dataset.id = v.id;
+      if (count || Object.keys(v.actions).length)
+        row.append(
+          iconButton(RotateCcw, "Undo all changes in " + v.name, () => {
+            plan.change((s) => {
+              const target = s.variants[index];
+              delete target.additions;
+              delete target.removed;
+              target.edits = {};
+              target.actions = {};
+            });
+            toast("Changes undone", ["Undo", plan.undo]);
           }),
         );
-        choose.setAttribute("aria-pressed", String(index === active));
-        choose.onfocus = choose.onpointerenter = () => {
-          pointed = index;
-          plan.look(index);
-          wake();
-        };
-        choose.onblur = choose.onpointerleave = () => {
-          pointed = undefined;
-          plan.look();
-          wake();
-        };
-        const row = make("li", {}, choose);
-        if (count || Object.keys(v.actions).length)
-          row.append(
-            iconButton(RotateCcw, "Undo all changes in " + v.name, () => {
-              plan.change((s) => {
-                const target = s.variants[index];
-                delete target.additions;
-                delete target.removed;
-                target.edits = {};
-                target.actions = {};
-              });
-              toast("Changes undone", ["Undo", plan.undo]);
-            }),
-          );
-        if (index)
-          row.append(
-            iconButton(Pencil, "Rename " + v.name, () => rename(index)),
-            iconButton(Trash2, "Delete " + v.name, () => {
-              plan.change((s) => {
-                s.variants.splice(index, 1);
-                if (s.active >= index) s.active--;
-              });
-              toast(v.name + " deleted", ["Undo", plan.undo]);
-            }),
-          );
-        return row;
-      }),
-    );
+      if (index)
+        row.append(
+          iconButton(Pencil, "Rename " + v.name, () => rename(index)),
+          iconButton(Trash2, "Delete " + v.name, () => {
+            plan.change((s) => {
+              s.variants.splice(index, 1);
+              if (s.active >= index) s.active--;
+            });
+            toast(v.name + " deleted", ["Undo", plan.undo]);
+          }),
+        );
+      return row;
+    });
+    flow(rows, () => rows.replaceChildren(...next));
   }
   plan.listen(rebuild);
   popover("layouts").addEventListener("toggle", () => {
@@ -180,10 +183,6 @@ export function menus(
   // Project files.
   const files = popover("project");
   el("title").textContent = project.title;
-  el("privacy").textContent =
-    project.badge === "DEMO"
-      ? "Demo · saved in this browser"
-      : "Saved only in this browser";
   // The assistant builds homes. This starts the conversation.
   el("own").hidden = project.badge !== "DEMO";
   el("own").onclick = async () => {
@@ -234,17 +233,31 @@ export function menus(
     el<HTMLDialogElement>("help").showModal();
   };
   // Clashes in the rooms as modelled. Each click shows the next one.
-  const findings = audit(apartment);
-  let flag = -1;
-  el("clashes").hidden = !findings.length;
-  el("clashCount").textContent = String(findings.length);
+  let findings: ReturnType<typeof audit> = [],
+    flag = -1;
+  files.addEventListener("beforetoggle", (ev) => {
+    if ((ev as ToggleEvent).newState !== "open") return;
+    el("privacy").textContent =
+      (project.badge === "DEMO" ? "Demo · saved " : "Saved ") +
+      (shared()
+        ? "on this computer, for all your devices"
+        : "only in this browser");
+  });
+  const developer = new URLSearchParams(location.search).has("dev");
+  popover("visibility").addEventListener("beforetoggle", (ev) => {
+    if (!developer || (ev as ToggleEvent).newState !== "open") return;
+    // Takes a moment, so not while the app starts.
+    if (!findings.length) findings = audit(apartment);
+    el("clashes").hidden = !findings.length;
+    el("clashCount").textContent = String(findings.length);
+  });
   el("clashes").onclick = () => {
-    files.hidePopover();
+    popover("visibility").hidePopover();
     flag = (flag + 1) % findings.length;
     visit(new Vector3(...findings[flag].at));
     toast(findings[flag].items.join(" + "));
   };
-  el("developer").hidden = !new URLSearchParams(location.search).has("dev");
+  el("developer").hidden = !developer;
   const height = preference<number>("eye", 1.65);
   const eyes = field("height");
   eyes.value = String(Math.round(height.value * 100));

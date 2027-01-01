@@ -18,7 +18,8 @@ import type { Entity } from "../rendering/entities";
 import type { physics } from "../physics/world";
 import type { Layouts, Placement } from "./layouts";
 import { cm, dock, line, project, undock } from "./overlay";
-import { el, field, make, say, shake, toast, wake } from "./ui";
+import { shake } from "./motion";
+import { el, field, make, say, toast, wake } from "./ui";
 const finishes = {
   Oak: "#b78559",
   Walnut: "#704632",
@@ -198,7 +199,8 @@ export function objects(
       el(id).hidden = !open;
       el(id + "Button").setAttribute("aria-expanded", String(open));
     }
-    wake();
+    // The bar keeps its place while it grows.
+    wake(300);
   }
   el("coloursButton").onclick = () => panel("colours");
   el("sizesButton").onclick = () => panel("sizes");
@@ -510,6 +512,23 @@ export function objects(
     };
     return { tag, label, input };
   });
+  // Where the number of a line can stand: close to the piece, whatever the
+  // distance, or beside a line that is shorter than its number.
+  function places(at: NonNullable<ReturnType<typeof line>>) {
+    const end = at.at(at.length),
+      begin = at.at(0),
+      flat = Math.abs(end.x - begin.x) > Math.abs(end.y - begin.y),
+      first = at.at(Math.min(at.length / 2, 42));
+    const beside = (by: number) =>
+      flat
+        ? { x: first.x, y: first.y + by }
+        : { x: first.x + by * 2, y: first.y };
+    const around = [-20, 20, -46, 46].map((n) => beside(flat ? n : -n));
+    if (at.length < (flat ? 62 : 26)) return around;
+    const along = [];
+    for (let n = 42; n < at.length; n += 14) along.push(at.at(n));
+    return [first, ...along, ...around];
+  }
   // Grows sideways until both neighbours are reached.
   const broad = () => {
     const turns = Math.round((now(selected!).yaw / Math.PI) * 2);
@@ -662,8 +681,12 @@ export function objects(
       const labels: { x: number; y: number }[] = [];
       const own = visible ? block(e) : undefined;
       const yaw = e ? yawOf(e) : 0;
-      tags.forEach(({ tag, label }, side) => {
-        const free = measured[side];
+      // The closest neighbours matter most and choose their place first.
+      const order = [0, 1, 2, 3].sort((a, b) => measured[a] - measured[b]),
+        taken: { x: number; y: number; w: number }[] = [];
+      for (const side of order) {
+        const { tag, label } = tags[side],
+          free = measured[side];
         let at: ReturnType<typeof line>;
         if (own && !inside && free > 0.004 && free < 30) {
           const { point, along } = edge(own, side, yaw),
@@ -679,22 +702,29 @@ export function objects(
             ),
           );
         } else line("gap:" + side);
-        tag.hidden = !at;
-        if (at) {
-          label.textContent = cm(free);
-          // Close to the piece, whatever the distance.
-          let { x, y } = at.at(Math.min(at.length / 2, 42));
-          // Beside a line that is shorter than its number.
-          const end = at.at(at.length),
-            begin = at.at(0),
-            flat = Math.abs(end.x - begin.x) > Math.abs(end.y - begin.y);
-          if (at.length < (flat ? 62 : 26))
-            if (flat) y -= 20;
-            else x += 40;
-          tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
-          if (!tag.hidden) labels.push({ x, y: y - 12 }, { x, y: y + 12 });
+        if (!at) {
+          tag.hidden = true;
+          continue;
         }
-      });
+        label.textContent = cm(free);
+        const w = label.textContent.length * 7 + 14;
+        const spot = places(at).find(
+          ({ x, y }) =>
+            x > w / 2 &&
+            x < innerWidth - w / 2 &&
+            !taken.some(
+              (o) =>
+                Math.abs(o.x - x) < (o.w + w) / 2 + 2 && Math.abs(o.y - y) < 26,
+            ),
+        );
+        // Its line stays. A field in use never disappears.
+        tag.hidden = !spot && !tag.contains(document.activeElement);
+        if (!spot) continue;
+        const { x, y } = spot;
+        taken.push({ x, y, w });
+        tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        labels.push({ x, y: y - 12 }, { x, y: y + 12 });
+      }
       const corners = own
         ? own.corners.flatMap(([x, z]) =>
             [own.lo, own.hi].map((y) =>

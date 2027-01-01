@@ -23,6 +23,14 @@ export function privateProject(name = process.env.RAUMWERK_PROJECT) {
     },
   };
 }
+// Where the open app keeps the layouts: the own home, or the demo without one.
+export function ownFolder() {
+  const own = privateProject();
+  return (
+    process.env.RAUMWERK_LIVE ||
+    (existsSync(own.entry) ? own.folder : root + "/references/demo")
+  );
+}
 // Lets scripts import the own home in place of the demo.
 export function useProject(entry: string) {
   const url = pathToFileURL(entry).href;

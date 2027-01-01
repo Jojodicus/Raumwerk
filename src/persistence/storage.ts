@@ -6,7 +6,7 @@ export async function storage(
   // is handed over.
   report: (problem?: string, unreadable?: string) => void,
   // Another tab saved something.
-  heard: (s: State) => void,
+  heard: (s: State, from: State) => void,
 ) {
   let db: IDBDatabase | undefined;
   let state = initial(),
@@ -27,7 +27,10 @@ export async function storage(
     if (pictures.has(name)) return;
     pictures.set(name, data);
     try {
-      if (db) shelf("readwrite").put(data, "photo " + name);
+      if (!db) return;
+      const store = shelf("readwrite");
+      store.transaction.onabort = failed;
+      store.put(data, "photo " + name);
     } catch {
       failed();
     }
@@ -74,10 +77,14 @@ export async function storage(
       }
     settled();
   } catch {
-    if (!db) failed();
+    // What could not be read must not be replaced.
+    db = undefined;
+    failed();
   }
   const others = new BroadcastChannel("raumwerk " + key);
-  others.onmessage = (ev: MessageEvent<State>) => heard(ev.data);
+  others.onmessage = (ev: MessageEvent<[State, State]>) => heard(...ev.data);
+  // What this window saved last. Another one tells by it what changed.
+  let last = state;
   return {
     state,
     // What this browser and the shared file last agreed on.
@@ -131,7 +138,9 @@ export async function storage(
       lost = undefined;
       settled();
     },
-    write(s: State) {
+    write(s: State, joined = false) {
+      const from = last;
+      last = s;
       if (!db) return;
       try {
         const tx = db.transaction("projects", "readwrite");
@@ -143,7 +152,7 @@ export async function storage(
       } catch {
         failed();
       }
-      others.postMessage(s);
+      if (!joined) others.postMessage([s, from]);
     },
   };
 }

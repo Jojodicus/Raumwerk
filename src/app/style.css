@@ -11,6 +11,20 @@
   --radius: 14px;
   --shadow: 0 1px 2px #1b24211f, 0 6px 22px #1b242124;
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --spring: linear(
+    0,
+    0.32 11%,
+    0.77 24%,
+    1.03 37%,
+    1.07 46%,
+    1.03 60%,
+    0.995 78%,
+    1
+  );
+  /* Exits are a fifth shorter. */
+  --in: 0.18s;
+  --out: 0.14s;
+  interpolate-size: allow-keywords;
   --edge: max(14px, env(safe-area-inset-left));
   color-scheme: light;
   accent-color: var(--accent);
@@ -20,6 +34,7 @@
 }
 [hidden] {
   display: none !important;
+  pointer-events: none !important;
 }
 body {
   margin: 0;
@@ -98,8 +113,10 @@ button,
     color 0.12s,
     scale 0.12s;
 }
-:is(button, .button):where(:hover) {
-  background: var(--hover);
+@media (hover: hover) {
+  :is(button, .button):where(:hover) {
+    background: var(--hover);
+  }
 }
 button:active {
   scale: 0.97;
@@ -123,6 +140,64 @@ body:has(#catalog:popover-open) #add,
 button.on {
   background: var(--accent-soft);
   color: var(--accent);
+}
+/* The mark of a chosen button slides to the next. See motion.ts. */
+.glide {
+  isolation: isolate;
+}
+.glide > button {
+  position: relative;
+}
+.glide > button[aria-pressed="true"] {
+  z-index: -1;
+  background: none;
+}
+.glide > button[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left;
+  transition: background 0.12s;
+}
+.glide > button[aria-pressed="true"]:hover::before {
+  background: #115a3f;
+}
+/* Icons answer in the direction of what they do. */
+button > svg {
+  transition:
+    rotate var(--in) var(--ease),
+    scale var(--in) var(--ease),
+    translate var(--in) var(--ease);
+}
+@media (hover: hover) {
+  #undo:hover svg {
+    rotate: -18deg;
+  }
+  :is(#redo, #rotate):hover svg {
+    rotate: 18deg;
+  }
+  #backup:hover svg {
+    translate: 0 1.5px;
+  }
+  #open:hover svg {
+    translate: 0 -1.5px;
+  }
+  :is(#closer, #fit, #pin, #ask, #keep):hover svg {
+    scale: 1.12;
+  }
+  #farther:hover svg {
+    scale: 0.88;
+  }
+}
+#rotate:active svg {
+  rotate: 60deg;
+}
+body:has(#project:popover-open) #menu > svg,
+body:has(#layouts:popover-open) #layout > .lucide-chevron-down {
+  rotate: 180deg;
 }
 .icon {
   width: 36px;
@@ -183,13 +258,21 @@ input:invalid {
   width: 15px;
   border-radius: 50%;
   background: white;
-  transition: translate 0.16s var(--ease);
+  transition:
+    translate 0.2s var(--ease),
+    width 0.12s;
+}
+.switch:active::after {
+  width: 19px;
 }
 .switch:checked {
   background: var(--accent);
 }
 .switch:checked::after {
   translate: 15px;
+}
+.switch:checked:active::after {
+  translate: 11px;
 }
 .setting {
   display: flex;
@@ -356,21 +439,43 @@ footer {
   border: 0;
   color: inherit;
   opacity: 0;
-  translate: 0 -6px;
+  scale: 0.95;
+  /* From the button that opens it. */
+  transform-origin: 32px -10px;
   transition:
-    opacity 0.14s,
-    translate 0.14s var(--ease),
-    display 0.14s allow-discrete,
-    overlay 0.14s allow-discrete;
+    opacity var(--out) var(--ease),
+    scale var(--out) var(--ease),
+    display var(--out) allow-discrete,
+    overlay var(--out) allow-discrete;
+}
+#visibility {
+  transform-origin: calc(100% - 18px) -10px;
+}
+#catalog {
+  transform-origin: bottom;
 }
 .menu:popover-open {
   opacity: 1;
-  translate: 0;
+  scale: 1;
+  transition-duration: var(--in);
 }
 @starting-style {
   .menu:popover-open {
     opacity: 0;
-    translate: 0 -6px;
+    scale: 0.95;
+  }
+}
+/* Choices follow each other, once their menu opens. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(#kinds button, #colours .swatch) {
+    animation: grow 0.26s var(--ease) backwards;
+    animation-delay: calc(min(sibling-index(), 14) * 12ms);
+  }
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    scale: 0.8;
   }
 }
 #menu {
@@ -462,8 +567,10 @@ footer {
   background: #e3e8e1;
   transition: scale 0.16s var(--ease);
 }
-#kinds button:hover :is(img, span) {
-  scale: 1.08;
+@media (hover: hover) {
+  #kinds button:hover :is(img, span) {
+    scale: 1.08;
+  }
 }
 #other span {
   display: grid;
@@ -506,8 +613,12 @@ footer {
   inset: 3.5px;
   border-radius: 50%;
   background: #b9b4a5;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
 }
 #lamps i.lit::after {
+  box-shadow: 0 0 7px 3px #f0b42970;
   background: #f0b429;
 }
 #lamps i.hover {
@@ -777,19 +888,67 @@ ul {
   top: 0;
   left: 0;
   z-index: 2;
-  animation: appear 0.16s var(--ease);
 }
-@keyframes appear {
-  from {
+/* What comes and goes. Exits run while [hidden] already applies. */
+.float,
+#you,
+#use,
+#hint,
+#toast,
+#warning,
+#working,
+#assistant,
+#clash {
+  transition:
+    opacity var(--in) var(--ease),
+    scale var(--in) var(--ease),
+    display var(--in) allow-discrete;
+}
+:is(
+  .float,
+  #you,
+  #use,
+  #hint,
+  #toast,
+  #warning,
+  #working,
+  #assistant,
+  #clash
+)[hidden] {
+  opacity: 0;
+  scale: 0.95;
+  transition-duration: var(--out);
+}
+@starting-style {
+  :is(
+    .float,
+    #you,
+    #use,
+    #hint,
+    #toast,
+    #warning,
+    #working,
+    #assistant,
+    #clash
+  ):not([hidden]) {
     opacity: 0;
-    scale: 0.96;
+    scale: 0.95;
   }
+}
+#bar,
+#card {
+  transform-origin: top;
+}
+#bar.up,
+#card.up,
+#toast,
+#use {
+  transform-origin: bottom;
 }
 #bar {
   display: flex;
   flex-direction: column;
   padding: 4px;
-  transition: opacity 0.12s;
 }
 #bar.up {
   flex-direction: column-reverse;
@@ -858,6 +1017,34 @@ ul {
   margin-top: 4px;
   padding: 10px 8px 6px;
 }
+/* Opens to its own height. */
+#colours,
+#sizes {
+  height: auto;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+  transition:
+    height 0.2s var(--ease),
+    margin 0.2s var(--ease),
+    padding 0.2s var(--ease),
+    opacity 0.2s var(--ease),
+    display 0.2s allow-discrete;
+}
+:is(#colours, #sizes)[hidden] {
+  height: 0;
+  margin-block: 0 !important;
+  padding-block: 0;
+  opacity: 0;
+  overflow-clip-margin: 0;
+  transition-duration: 0.16s;
+}
+@starting-style {
+  :is(#colours, #sizes):not([hidden]) {
+    height: 0;
+    padding-block: 0;
+    opacity: 0;
+  }
+}
 #swatches,
 #sizes > div {
   display: flex;
@@ -894,8 +1081,21 @@ ul {
   box-shadow: inset 0 0 0 1px #1b24212e;
   cursor: pointer;
 }
-.swatch:hover {
-  scale: 1.1;
+.swatch {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition:
+    scale 0.2s var(--spring),
+    outline-offset 0.2s var(--spring),
+    outline-color 0.12s;
+}
+@media (hover: hover) {
+  .swatch:hover {
+    scale: 1.12;
+  }
+}
+.swatch:active {
+  scale: 0.94;
 }
 .swatch[data-color=""] {
   background: linear-gradient(
@@ -905,8 +1105,8 @@ ul {
     #fff 54%
   );
 }
-.swatch:is([aria-pressed="true"], .active) {
-  outline: 2px solid var(--accent);
+.swatch:is([aria-pressed="true"], .active, :focus-visible) {
+  outline-color: var(--accent);
   outline-offset: 2px;
 }
 .swatch input {
@@ -947,7 +1147,6 @@ ul {
   padding: 0 12px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  animation: none;
   pointer-events: none;
 }
 #measured span {
@@ -1067,13 +1266,32 @@ blockquote small {
   gap: 8px;
   padding: 12px;
   z-index: 4;
-  animation: slide 0.2s var(--ease);
+  --aside: 24px 0;
+  transition:
+    opacity 0.22s var(--ease),
+    translate 0.22s var(--ease),
+    display 0.22s allow-discrete;
 }
-@keyframes slide {
-  from {
+#journal[hidden] {
+  opacity: 0;
+  translate: var(--aside);
+  transition-duration: 0.17s;
+}
+@starting-style {
+  #journal:not([hidden]) {
     opacity: 0;
-    translate: 16px 0;
+    translate: var(--aside);
   }
+}
+details::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height 0.22s var(--ease),
+    content-visibility 0.22s allow-discrete;
+}
+details[open]::details-content {
+  height: auto;
 }
 .scroll {
   flex: 1;
@@ -1169,9 +1387,107 @@ code {
   overflow-wrap: anywhere;
   user-select: text;
 }
-#send:not(.sent) .lucide-check,
+/* Two icons in one place. */
+.morph {
+  display: grid;
+}
+.morph svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.2s,
+    filter 0.2s,
+    scale 0.3s var(--spring),
+    translate 0.25s var(--ease);
+}
+#send:not(.sent) .lucide-check {
+  opacity: 0;
+  scale: 0.5;
+  filter: blur(3px);
+}
 #send.sent .lucide-send {
-  display: none;
+  opacity: 0;
+  filter: blur(2px);
+  translate: 16px -16px;
+}
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 14px 6px 12px;
+  text-align: left;
+}
+.status span {
+  min-width: 0;
+}
+.status b {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status small {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+#assistant {
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+#working {
+  position: fixed;
+  top: 70px;
+  right: var(--edge);
+  z-index: 3;
+  max-width: min(300px, calc(100vw - 28px));
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  transform-origin: top right;
+}
+.orb {
+  position: relative;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* Breathes while the assistant is alive. */
+[data-state="working"] .orb::after,
+#pins .working::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: ripple 1.6s ease-out infinite;
+}
+#pins .working::before {
+  z-index: -1;
+}
+@keyframes ripple {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+    scale: 2.6;
+  }
+}
+[data-state="asks"] .orb {
+  background: #a85a08;
+}
+[data-state="asks"]:is(#assistant, #working) b {
+  color: #8a4a06;
+}
+[data-state="listening"] .orb {
+  background: none;
+  border: 2px solid var(--accent);
 }
 #send.sent {
   background: var(--accent-soft);
@@ -1228,7 +1544,6 @@ body:has(:is(#bar, #card):not([hidden])) #hint {
   color: white;
   box-shadow: var(--shadow);
   z-index: 6;
-  animation: rise 0.2s var(--ease);
 }
 #toast:has(#toastAction[hidden]) {
   padding-right: 16px;
@@ -1255,12 +1570,6 @@ body:has(:is(#bar, #card):not([hidden])) #hint {
 }
 #toastAction:hover {
   background: #ffffff1c;
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    translate: 0 12px;
-  }
 }
 #pegman {
   position: fixed;
@@ -1299,12 +1608,35 @@ dialog {
   box-shadow: var(--shadow);
   color: inherit;
   user-select: text;
+  opacity: 0;
+  scale: 0.96;
 }
-dialog[open] {
-  animation: appear 0.18s var(--ease);
+dialog,
+dialog::backdrop {
+  transition:
+    opacity var(--out) var(--ease),
+    scale var(--out) var(--ease),
+    display var(--out) allow-discrete,
+    overlay var(--out) allow-discrete;
 }
 dialog::backdrop {
   background: #1b242166;
+  opacity: 0;
+}
+dialog[open],
+dialog[open]::backdrop {
+  opacity: 1;
+  scale: 1;
+  transition-duration: 0.2s;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    scale: 0.96;
+  }
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
 }
 dialog p {
   color: var(--muted);
@@ -1374,6 +1706,9 @@ dialog :is(th, td) {
   }
   #journal {
     top: 126px;
+  }
+  #working {
+    top: 120px;
   }
 }
 @media (pointer: coarse) {
@@ -1464,7 +1799,12 @@ dialog :is(th, td) {
     bottom: auto;
     left: 50%;
     translate: -50%;
-    animation: none;
+  }
+  #working {
+    top: 122px;
+  }
+  body:has(#working:not([hidden])) #toast {
+    top: 180px;
   }
   #bar .tools {
     flex-wrap: wrap;
@@ -1486,7 +1826,7 @@ dialog :is(th, td) {
     height: 56dvh;
     bottom: 8px;
     width: auto;
-    animation-name: rise-in;
+    --aside: 0 40px;
   }
   #map {
     width: 128px;
@@ -1509,16 +1849,6 @@ dialog :is(th, td) {
     inset: auto 8px 68px;
     width: auto;
     margin: 0;
-  }
-}
-#developer[hidden] + hr,
-hr:has(+ #developer[hidden]) {
-  display: none;
-}
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    translate: 0 20px;
   }
 }
 /* Phones on their side: one row, and panels at the right. */
@@ -1578,7 +1908,8 @@ hr:has(+ #developer[hidden]) {
     max-width: 100%;
     padding: 6px 10px 0;
   }
-  #toast {
+  #toast,
+  #working {
     top: 68px;
     bottom: auto;
   }
@@ -1591,8 +1922,30 @@ hr:has(+ #developer[hidden]) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after,
+  ::backdrop,
+  ::details-content {
     animation: none !important;
     transition: none !important;
   }
+}
+/* A picture for the assistant. See look.ts. */
+.looking
+  :is(
+    header,
+    footer,
+    #zoom,
+    #map,
+    #bar,
+    #spin,
+    #you,
+    #use,
+    #hint,
+    #toast,
+    #warning,
+    #working
+  ) {
+  display: none !important;
 }

@@ -90,7 +90,8 @@ try {
       lift();
     });`,
   });
-  await page.goto(server.resolvedUrls!.local[0]);
+  // Walk starts in front of the door.
+  await page.goto(server.resolvedUrls!.local[0] + "#view=start");
   await page.waitForSelector("canvas[data-ready]");
   await pause(2500);
   let [x, y] = [640, 560];
@@ -167,7 +168,7 @@ try {
 
   await caption("Drag. Distances follow.");
   await view("top");
-  await drag(plan(1.7, 2.3), [plan(2.5, 1.75), 1000]);
+  await drag(plan(1.7, 2.3), [plan(1.85, 1.5), 1000]);
   await pause(700);
 
   await caption("Try any look");
@@ -181,12 +182,20 @@ try {
   await press("#swatches button >> nth=4");
   await pause(450);
 
+  // Walk looks at what is selected.
+  await click([1130, 560]);
   await caption("Walk through it");
   await press("#walk");
-  await pause(1100);
-  await drag([900, 430], [[520, 425], 1700]);
-  await click([860, 600]);
+  await pause(900);
+  await press("#use");
+  // The door swings open, then the way is free.
+  await go([655, 585], 700);
+  await pause(250);
+  await click();
   await pause(1300);
+  // Towards the window.
+  await drag([560, 380], [[760, 385], 1300]);
+  await pause(300);
 
   await caption("Ask your AI assistant for more");
   await view("top");
@@ -201,7 +210,8 @@ try {
   await pause(350);
   await press("#send");
   await waiting;
-  await pause(400);
+  await notes("progress", "Trying a reading corner");
+  await pause(1500);
   await notes("layout", "Reading corner", work + "/corner.json");
   await page
     .locator("#toastText", { hasText: "Reading corner" })
@@ -210,6 +220,7 @@ try {
   await press("#toastAction");
   await pause(700);
 
+  await notes("answer", "1", "An armchair by the plant, with a side table.");
   await caption("Furnished by your assistant");
   await press("#notes");
   await view("orbit");

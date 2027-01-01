@@ -1,6 +1,7 @@
 import { Vector3, type Camera } from "three";
 import type { Note } from "../persistence/state";
 import { cm, project } from "./overlay";
+import { land } from "./motion";
 import { el, make } from "./ui";
 export const length = (n: Note) =>
   n.end
@@ -13,7 +14,8 @@ export function midpoint(n: Note) {
 // Move the labels when they overlap. Keep the leader dots at the captured points.
 export function pinLayer(open: (n: Note) => void) {
   const layer = el("pins");
-  let previous = "";
+  let previous = "",
+    known: Set<string> | undefined;
   return (
     notes: { note: Note; number: number; state: string }[],
     camera: Camera,
@@ -50,6 +52,12 @@ export function pinLayer(open: (n: Note) => void) {
           return pin;
         }),
       );
+      // Only what was just written.
+      notes.forEach(({ note }, i) => {
+        if (known && note.id === active && !known.has(note.id))
+          land(layer.children[i]);
+      });
+      known = new Set([...(known ?? []), ...notes.map((n) => n.note.id)]);
     }
     const used: { x: number; y: number }[] = [];
     notes.forEach(({ note }, i) => {

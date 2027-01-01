@@ -6,7 +6,7 @@
 
 ### Your home in 3D. Built by your AI assistant, arranged by you.
 
-<a href="docs/start.md"><img src="docs/tour.avif" width="920" alt="Dragging a coffee table on the plan, recolouring a sofa, walking through the living room and getting a reading corner from the assistant" /></a>
+<a href="docs/start.md"><img src="docs/tour.avif" width="920" alt="Dragging a coffee table on the plan, recolouring a sofa, opening a door, walking into the bedroom and getting a reading corner from the assistant" /></a>
 
 **Will that sofa fit?** Drag it in, read the distance, then walk past it.
 

@@ -276,10 +276,17 @@ export function navigator(
       for (const { room, outlines, at, node } of labels) {
         const points = outlines.flat();
         const [u, w] = [0, 1].map((k) => points.map((p) => p[k]));
+        const box = new T.Box3(
+            new T.Vector3(Math.min(...u), -100, Math.min(...w)),
+            new T.Vector3(Math.max(...u), 100, Math.max(...w)),
+          ).expandByVector(new T.Vector3(wide + 0.15, 0, tall + 0.15)),
+          near = taken.filter((b) => b.intersectsBox(box)),
+          floor = floorOf(room.id),
+          middle = middles.get(room.id)!;
         let most = -Infinity;
         for (let x = Math.min(...u) + 0.2; x < Math.max(...u); x += 0.2)
           for (let z = Math.min(...w) + 0.2; z < Math.max(...w); z += 0.2) {
-            if (roomIdAt(x, z) !== room.id) continue;
+            if (away(floor, x, z) > 0) continue;
             // Room for the text on both sides, then above and below.
             const [right, down, left, up] = axes.map(
               (d) => reach(outlines, [x, z], d) || 0,
@@ -289,7 +296,7 @@ export function navigator(
               Math.min(1.15, up / tall, down / tall);
             const free = Math.min(
               0.15,
-              ...taken.map((b) =>
+              ...near.map((b) =>
                 Math.max(
                   b.min.x - x - wide,
                   x - b.max.x - wide,
@@ -298,7 +305,6 @@ export function navigator(
                 ),
               ),
             );
-            const middle = middles.get(room.id)!;
             const score =
               wall * 6 +
               Math.max(-0.5, free) * 4 -

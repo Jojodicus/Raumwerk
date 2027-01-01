@@ -1015,6 +1015,107 @@ for (const [name, viewport] of [
     }
     await context.close();
   });
+test("checks for people who model stay out of the way", async ({ page: p }) => {
+  await p.click("#show");
+  await expect(p.locator("#height")).toBeVisible();
+  await expect(p.locator("#quality")).toBeVisible();
+  await expect(p.locator("#developer")).toBeHidden();
+  await p.goto("/?dev");
+  await ready(p);
+  await p.click("#show");
+  await expect(p.locator("#performance")).toBeVisible();
+});
+test("phone: distances never cover each other", async ({ browser }) => {
+  const p = await (
+    await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    })
+  ).newPage();
+  await p.goto("http://localhost:5182");
+  await ready(p);
+  // Shadows are off on phones, so nothing offers them.
+  await p.click("#show");
+  await expect(p.locator("#height")).toBeVisible();
+  await expect(p.locator("#quality")).toBeHidden();
+  await p.keyboard.press("Escape");
+  for (const view of ["top", "orbit"] as const) {
+    await show(p, view);
+    for (let i = 0; i < 4; i++) {
+      await p.locator("body > canvas").press("Enter");
+      await p.waitForTimeout(700);
+      const boxes = await p.evaluate(() =>
+        [...document.querySelectorAll("#gaps > button:not([hidden])")].map(
+          (b) => b.getBoundingClientRect().toJSON() as DOMRect,
+        ),
+      );
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const [n, a] of boxes.entries())
+        for (const b of boxes.slice(n + 1))
+          expect(
+            a.right <= b.left ||
+              b.right <= a.left ||
+              a.bottom <= b.top ||
+              b.bottom <= a.top,
+          ).toBe(true);
+    }
+  }
+});
+test("a failed read never costs the saved layouts", async ({ page: p }) => {
+  await show(p, "top");
+  await drag(p, table, [2.6, 1.6]);
+  await expect(p.locator("#layoutName")).toHaveText("Draft");
+  await p.waitForTimeout(300);
+  await p.addInitScript(() => {
+    const { get } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.get = function (key) {
+      const got = get.call(this, key);
+      if (sessionStorage.getItem("broken")) this.transaction.abort();
+      return got;
+    };
+  });
+  await p.evaluate(() => sessionStorage.setItem("broken", "1"));
+  await p.reload();
+  await ready(p);
+  await expect(p.locator("#warningText")).toHaveText("Changes are not saved");
+  await expect(p.locator("#layoutName")).toHaveText("Original");
+  await drag(p, table, [2.2, 1.6]);
+  await p.evaluate(() => sessionStorage.removeItem("broken"));
+  await p.reload();
+  await ready(p);
+  await expect(p.locator("#warning")).toBeHidden();
+  await expect(p.locator("#layoutName")).toHaveText("Draft");
+});
+test("two tabs that change things at once keep both", async ({
+  page: p,
+  context,
+}) => {
+  const other = await context.newPage();
+  await other.goto("/");
+  await ready(other);
+  await show(other, "top");
+  await p.bringToFront();
+  await p.click("#pin");
+  await p.mouse.click(550, 370);
+  // The note is saved a moment later. The table moves before that.
+  await p.keyboard.type("Both stay");
+  await other.evaluate(() => 0);
+  await drag(other, table, [2.6, 1.6]);
+  await p.keyboard.press("Escape");
+  for (const page of [p, other]) {
+    await expect(page.locator("#noteCount")).toHaveText("1");
+    await page.click("#layout");
+    await expect(page.locator("#layoutList")).toContainText("Draft");
+    await page.keyboard.press("Escape");
+  }
+  await p.waitForTimeout(300);
+  await p.reload();
+  await ready(p);
+  await expect(p.locator("#noteCount")).toHaveText("1");
+  await p.click("#layout");
+  await expect(p.locator("#layoutList")).toContainText("Draft");
+});
 test("what the catalog lacks becomes a note", async ({ page: p }) => {
   await show(p, "top");
   await p.click("#add");

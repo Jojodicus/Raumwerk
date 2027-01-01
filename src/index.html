@@ -90,51 +90,12 @@
       </button>
       <input id="scanFile" type="file" accept=".glb" hidden />
       <hr />
-      <label class="setting"
-        >Your eye height<span
-          ><input
-            id="height"
-            type="number"
-            min="100"
-            max="200"
-            step="1"
-          />cm</span
-        ></label
-      >
-      <label class="setting"
-        >Soft shadows<input id="quality" type="checkbox" class="switch"
-      /></label>
-      <hr />
-      <button id="clashes" type="button">
-        <i data-lucide="triangle-alert"></i>Show overlaps<em
-          id="clashCount"
-        ></em>
-      </button>
       <button id="own" type="button" hidden>
         <i data-lucide="house"></i>Plan my own home
       </button>
       <button id="helpButton" type="button">
         <i data-lucide="keyboard"></i>Shortcuts
       </button>
-      <div id="developer">
-        <hr />
-        <label class="setting"
-          >Collision shapes<input
-            id="collisions"
-            type="checkbox"
-            class="switch" /></label
-        ><label class="setting"
-          >Room connections<input
-            id="ports"
-            type="checkbox"
-            class="switch" /></label
-        ><label class="setting"
-          >Frame statistics<input
-            id="performance"
-            type="checkbox"
-            class="switch"
-        /></label>
-      </div>
     </div>
 
     <div id="layouts" class="menu" popover>
@@ -171,6 +132,45 @@
       <label class="setting"
         >Note pins<input id="showPins" type="checkbox" class="switch" checked
       /></label>
+      <hr />
+      <label class="setting"
+        >Your eye height<span
+          ><input
+            id="height"
+            type="number"
+            min="100"
+            max="200"
+            step="1"
+          />cm</span
+        ></label
+      >
+      <label class="setting" id="softRow"
+        >Soft shadows<input id="quality" type="checkbox" class="switch"
+      /></label>
+      <div id="developer">
+        <hr />
+        <button id="clashes" type="button">
+          <i data-lucide="triangle-alert"></i>Show overlaps<em
+            id="clashCount"
+          ></em>
+        </button>
+        <label class="setting"
+          >Collision shapes<input
+            id="collisions"
+            type="checkbox"
+            class="switch" /></label
+        ><label class="setting"
+          >Room connections<input
+            id="ports"
+            type="checkbox"
+            class="switch" /></label
+        ><label class="setting"
+          >Frame statistics<input
+            id="performance"
+            type="checkbox"
+            class="switch"
+        /></label>
+      </div>
     </div>
 
     <div id="bar" class="float" role="toolbar" aria-label="Selection" hidden>
@@ -340,11 +340,26 @@
           <ul id="doneList"></ul>
         </details>
       </div>
+      <div id="assistant" class="status" hidden>
+        <i class="orb"></i>
+        <span><b></b><small></small></span>
+      </div>
       <button id="send" type="button" class="primary">
-        <i data-lucide="send"></i><i data-lucide="check"></i
+        <span class="morph"
+          ><i data-lucide="send"></i><i data-lucide="check"></i></span
         ><span id="sendText"></span>
       </button>
     </aside>
+    <button
+      id="working"
+      type="button"
+      class="status"
+      title="Show the notes"
+      hidden
+    >
+      <i class="orb"></i>
+      <span><b></b><small></small></span>
+    </button>
 
     <div id="measured" class="float" hidden>
       <b id="distance"></b><span id="parts"></span>

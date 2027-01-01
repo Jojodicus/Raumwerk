@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 // The app, a second device and the assistant work on one file.
 const folder = "test-results/live";
@@ -35,9 +35,24 @@ test("notes and layouts travel without files", async ({ page: p, browser }) => {
   await p.click("#send");
   await expect(p.locator("#sendText")).toHaveText("Your assistant is on it");
   expect(await waiting).toContain("Too close to the wall");
+  // Every step of its work shows, in the list and beside the closed one.
+  await expect(p.locator("#assistant")).toContainText("Reading your notes");
+  await home("progress", "Moving the table");
+  await expect(p.locator("#assistant")).toContainText("Moving the table");
+  await expect(p.locator("#working")).toBeHidden();
+  await p.click("#closeJournal");
+  await expect(p.locator("#working")).toContainText("Moving the table");
+  // More notes reach it although it is busy.
+  await p.click("#working");
+  await p.click("#send");
+  await expect(p.locator("#sendText")).toHaveText("Sent. It reads them next");
+  expect(await home("measure", '{"room":"studio"}')).toContain("more notes");
+  expect(await home("show")).not.toContain("sent more notes");
   // Its answer and its layout appear by themselves.
   await home("answer", "1", "Moved it 20 cm.");
   await expect(p.locator("#journal")).toContainText("Moved it 20 cm.");
+  await expect(p.locator("#assistant b")).toHaveText("Finished");
+  await expect(p.locator("#assistant")).toBeHidden({ timeout: 9000 });
   await expect(p.locator("#toastText")).toHaveText(
     "Your assistant answered a note",
   );
@@ -112,4 +127,30 @@ test("a photo travels once, later edits stay small", async ({
     /^data:image\/jpeg/,
   );
   await context.close();
+});
+test("the assistant sees a layout without touching the open one", async ({
+  page: p,
+}) => {
+  await visit(p);
+  await expect(p.locator("#layoutName")).toHaveText("Draft");
+  const before = readFileSync(folder + "/live.json", "utf8");
+  const file = (
+    await home(
+      "look",
+      '{"view":"plan","room":"studio","piece":"studio/table","layout":"Wider path"}',
+    )
+  )
+    .trim()
+    .split("\n")
+    .at(-1)!;
+  // JPEG, 1280 pixels wide.
+  const image = readFileSync(file);
+  rmSync(file);
+  expect(image.subarray(0, 2).toString("hex")).toBe("ffd8");
+  expect(image.length).toBeGreaterThan(20000);
+  await expect(home("look", '{"room":"attic"}')).rejects.toThrow(
+    "No room attic",
+  );
+  expect(readFileSync(folder + "/live.json", "utf8")).toBe(before);
+  await expect(p.locator("#layoutName")).toHaveText("Draft");
 });

@@ -1,4 +1,3 @@
-import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import type { Group, Object3D } from "three";
 export function save(data: BlobPart, ext: string) {
   const a = document.createElement("a");
@@ -8,6 +7,8 @@ export function save(data: BlobPart, ext: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 export async function glb(model: Group) {
+  const { GLTFExporter } =
+    await import("three/addons/exporters/GLTFExporter.js");
   // Live reflections have no GLB material. The mirror below them exports.
   const copy = model.clone();
   const transient: Object3D[] = [];

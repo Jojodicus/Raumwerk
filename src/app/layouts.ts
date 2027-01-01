@@ -12,6 +12,7 @@ import type { storage } from "../persistence/storage";
 import type { Entity } from "../rendering/entities";
 import type { Kind } from "../components/catalog";
 import { swingsTowards, type V } from "../core/model";
+import { play } from "./motion";
 import { el, hush, say, toast, wake } from "./ui";
 export type Placement = { p?: V; yaw?: number; scale?: V; color?: string };
 type Edit = State["variants"][number]["edits"][string];
@@ -97,9 +98,10 @@ export function layouts(
     }, key);
     if (done && name) {
       // The button changes from Original to the draft.
-      el("layout").animate(
+      play(
+        el("layout"),
         { background: ["#17704f", "#17704f", ""], color: ["#fff", "#fff", ""] },
-        1600,
+        { duration: 1600 },
       );
       say("Now editing " + name);
     }
@@ -160,11 +162,15 @@ export function layouts(
     refresh,
     change,
     // Brings in changes made elsewhere, below everything done here.
-    rebase(fn: (s: State) => State, saved = false) {
+    // Another tab's state keeps the layout it chose as the last one.
+    rebase(fn: (s: State) => State, tab?: State) {
       flush();
       for (const steps of [undo, redo]) steps.splice(0, 40, ...steps.map(fn));
       state = fn(state);
-      if (!saved) store.write(state);
+      const at = tab
+        ? state.variants.findIndex((v) => v.id === tab.variants[tab.active].id)
+        : -1;
+      store.write(at < 0 ? state : { ...state, active: at }, !!tab);
       refresh();
     },
     edit,

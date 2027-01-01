@@ -3,6 +3,8 @@ import { merge, same } from "../persistence/merge";
 import { named } from "../persistence/photos";
 import type { State } from "../persistence/state";
 import type { Layouts } from "./layouts";
+import type { Assistant, Heard } from "../persistence/assistant";
+import { look } from "./look";
 import { toast } from "./ui";
 // Keeps the layouts in step with the file next to the model, where other
 // devices and the assistant read and write them. Pages without that file, such
@@ -13,18 +15,17 @@ export function live(
   // Not while something is being dragged.
   busy: () => boolean,
   news: (what: { notes: string[]; layouts: string[] }) => void,
-  // The connection appeared.
-  connected: () => void,
+  // The connection appeared, or the assistant does something else.
+  changed: () => void,
 ) {
-  // The last state this tab and the others of this browser had in common.
-  let common = plan.state;
   let base = store.base,
     version = "",
     // The state that needs no more sending.
     settled: State | undefined,
     there = false,
-    // A page without the file never gets one.
-    alone = false,
+    // A page without the file never gets one. A picture leaves no traces.
+    alone = !!look,
+    assistant: Assistant = { listening: false },
     running: Promise<void> | undefined,
     timer = 0;
   function adopt(theirs: State) {
@@ -94,7 +95,8 @@ export function live(
       for (const name of body.missing ?? []) held.delete(name);
       if (!there) {
         there = true;
-        connected();
+        changed();
+        follow();
       }
       if (busy()) return;
       if (body.state) {
@@ -139,13 +141,36 @@ export function live(
           .catch(() => reached(false))
           .finally(() => (running = undefined)));
   plan.listen(() => {
-    common = plan.state;
     clearTimeout(timer);
     timer = window.setTimeout(() => void sync(), 300);
   });
-  setInterval(() => {
-    if (there && !document.hidden) void sync();
-  }, 1500);
+  // The server tells about changes. Hidden pages do not listen, because
+  // browsers allow only a few open connections.
+  let events: EventSource | undefined;
+  function follow() {
+    events?.close();
+    events = undefined;
+    if (!there || document.hidden) return;
+    events = new EventSource("./live/events");
+    events.onmessage = (ev: MessageEvent<string>) => {
+      const now = JSON.parse(ev.data) as {
+        version: string;
+        assistant: Assistant;
+      };
+      ({ assistant } = now);
+      changed();
+      if (now.version !== version || missed) void sync();
+    };
+    // It connects again by itself. Some answers end that.
+    events.onerror = () => {
+      if (events?.readyState === EventSource.CLOSED) setTimeout(follow, 3000);
+      void sync();
+    };
+  }
+  document.addEventListener("visibilitychange", () => {
+    follow();
+    if (!document.hidden) void sync();
+  });
   addEventListener("focus", () => void sync());
   // Outlives the closed page, up to the size browsers allow.
   addEventListener("pagehide", () => {
@@ -155,17 +180,20 @@ export function live(
   });
   void sync();
   return {
-    // Another tab saved. Its changes join this one, below its undo steps.
-    hear(theirs: State) {
-      const from = common;
+    // Another tab changed something. That joins this one, below its undo
+    // steps. Which layout is on screen stays its own.
+    hear(theirs: State, from: State) {
       if (!same(theirs, plan.state))
-        plan.rebase((s) => merge(from, s, theirs), true);
+        plan.rebase((s) => merge(from, s, theirs), theirs);
     },
     get connected() {
       return there;
     },
+    get assistant() {
+      return assistant;
+    },
     // Tells a waiting assistant that the notes are ready.
-    async call() {
+    async call(): Promise<Heard> {
       await sync();
       await sync();
       try {
@@ -173,10 +201,10 @@ export function live(
           method: "POST",
           headers: { "Content-Type": "application/json" },
         });
-        return ((await got.json()) as { heard: boolean }).heard;
+        return ((await got.json()) as { heard: Heard }).heard;
       } catch {
         toast("The server has stopped");
-        return false;
+        return "never";
       }
     },
   };

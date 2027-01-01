@@ -259,7 +259,7 @@ export function cameras(v: ReturnType<typeof view>) {
         return 1;
       }
       const t = trip.duration
-        ? Math.min(1, (now - trip.start) / trip.duration)
+        ? T.MathUtils.clamp((now - trip.start) / trip.duration, 0, 1)
         : 1;
       if (t >= 1) {
         trip = undefined;
