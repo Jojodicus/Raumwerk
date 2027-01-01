@@ -60,6 +60,15 @@ function wrap(
     uv.setXY(i, (uv.getX(i) * around) / su, (uv.getY(i) * along) / sv);
   return g;
 }
+// A rectangular reflector would show the room outside the cut glass.
+export function mirrorFace(b: Part) {
+  const [x, y, z] = b.size;
+  if (b.shape === "prism" && b.outline && x >= z)
+    return new T.ShapeGeometry(
+      new T.Shape(b.outline.map(([u, v]) => new T.Vector2(u, v))),
+    );
+  return new T.PlaneGeometry(Math.max(x, z), y);
+}
 export function geometry(b: Part, layer?: string): T.BufferGeometry {
   const [x, y, z] = b.size,
     grain = grainOf(b),

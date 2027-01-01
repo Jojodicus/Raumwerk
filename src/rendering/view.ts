@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import type { Part } from "../core/model.ts";
-import { geometry } from "./geometry.ts";
+import { geometry, mirrorFace } from "./geometry.ts";
 import { shading, accelerated } from "./shading.ts";
 // Cutting first leaves bumps without neighbours to compare with, which draws
 // black pixels along the cut. The last step of every material is early enough.
@@ -102,7 +102,7 @@ export function view(
     const [x, y, z] = b.size,
       flat = x < z;
     const w = flat ? z : x;
-    const plane = new Reflector(new T.PlaneGeometry(w, y), {
+    const plane = new Reflector(mirrorFace(b), {
       textureWidth: Math.min(1024, Math.round(w * 1000)),
       textureHeight: Math.min(1024, Math.round(y * 1000)),
       clipBias: 0.001,
